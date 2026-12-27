@@ -1,9 +1,9 @@
-import { MonthCount } from '../logic/StatsCalculator';
+import { TrendBucket } from '../logic/StatsRange';
 import { common } from '@kit.AbilityKit';
 
 @Component
 export struct TrendChart {
-  @Prop @Watch('onDataChange') data: MonthCount[] = [];
+  @Prop @Watch('onDataChange') data: TrendBucket[] = [];
 
   private settings: RenderingContextSettings = new RenderingContextSettings(true);
   private context: CanvasRenderingContext2D = new CanvasRenderingContext2D(this.settings);
@@ -50,9 +50,7 @@ export struct TrendChart {
         max = this.data[i].count;
       }
     }
-    if (max === 0) {
-      max = 1;
-    }
+    const maxValue = max > 0 ? max : 1;
     const padL = 10;
     const padR = 10;
     const padT = 22;
@@ -60,10 +58,22 @@ export struct TrendChart {
     const plotW = w - padL - padR;
     const plotH = h - padT - padB;
     const slot = plotW / n;
-    const barW = Math.min(28, slot * 0.55);
+    const barW = Math.min(28, Math.max(6, slot * 0.55));
+
+    // 横轴标签最多显示 7 个（均匀采样，含首尾），避免区间较长时文字重叠
+    const labelCount = Math.min(n, 7);
+    const labelIndexes: number[] = [];
+    for (let k = 0; k < labelCount; k++) {
+      const idx = labelCount === 1 ? 0 : Math.round((k * (n - 1)) / (labelCount - 1));
+      labelIndexes.push(idx);
+    }
+    // 柱数较多时只给最大值柱标数值，避免顶部数字互相覆盖
+    const showAllValues = n <= 12;
+
     for (let i = 0; i < n; i++) {
       const cx = padL + slot * i + slot / 2;
-      const barH = Math.max(2, (this.data[i].count / max) * plotH);
+      const count = this.data[i].count;
+      const barH = Math.max(2, (count / maxValue) * plotH);
       const x = cx - barW / 2;
       const y = padT + plotH - barH;
       ctx.fillStyle = this.barColor;
@@ -71,8 +81,12 @@ export struct TrendChart {
       ctx.fillStyle = this.labelColor;
       ctx.font = '10vp sans-serif';
       ctx.textAlign = 'center';
-      ctx.fillText(this.data[i].count.toString(), cx, y - 4);
-      ctx.fillText((this.data[i].month + 1).toString() + '月', cx, h - 8);
+      if (showAllValues || (max > 0 && count === max)) {
+        ctx.fillText(count.toString(), cx, y - 4);
+      }
+      if (labelIndexes.indexOf(i) >= 0) {
+        ctx.fillText(this.data[i].label, cx, h - 8);
+      }
     }
   }
 

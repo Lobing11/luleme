@@ -23,6 +23,10 @@ const KEY_REMINDER_IDS: string = 'reminder_ids';
 /** 旧版葛神模式遗留键（功能已移除，仅用于升级时一次性清理） */
 const KEY_LEGACY_GESHEN_ENABLED: string = 'geshen_enabled';
 const KEY_LEGACY_GESHEN_REMINDER_ID: string = 'geshen_reminder_id';
+/** 统计页时间区间设置（预设 / 自定义开始日 / 自定义结束日，均为当日零点） */
+const KEY_STATS_RANGE_PRESET: string = 'stats_range_preset';
+const KEY_STATS_RANGE_START: string = 'stats_range_start';
+const KEY_STATS_RANGE_END: string = 'stats_range_end';
 /** 防截屏 / 任务缩略图遮罩，默认开启 */
 const KEY_PRIVACY_MODE: string = 'privacy_mode_enabled';
 
@@ -156,6 +160,28 @@ export class SettingsStore {
   async setReminderIds(ids: number[]): Promise<void> {
     await this.requirePref().put(KEY_REMINDER_IDS, ids.join(','));
     await this.requirePref().flush();
+  }
+
+  // ---- 统计页时间区间 ----
+
+  async getStatsRangePreset(): Promise<string> {
+    return await this.requirePref().get(KEY_STATS_RANGE_PRESET, 'all') as string;
+  }
+
+  async getStatsRangeStart(): Promise<number> {
+    return await this.requirePref().get(KEY_STATS_RANGE_START, 0) as number;
+  }
+
+  async getStatsRangeEnd(): Promise<number> {
+    return await this.requirePref().get(KEY_STATS_RANGE_END, 0) as number;
+  }
+
+  async setStatsRange(preset: string, start: number, end: number): Promise<void> {
+    const pref = this.requirePref();
+    await pref.put(KEY_STATS_RANGE_PRESET, preset);
+    await pref.put(KEY_STATS_RANGE_START, start);
+    await pref.put(KEY_STATS_RANGE_END, end);
+    await pref.flush();
   }
 
   // ---- 旧版葛神模式遗留清理 ----
