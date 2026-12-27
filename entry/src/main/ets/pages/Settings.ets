@@ -249,13 +249,17 @@ export struct SettingsPage {
   }
 
   private async onTogglePrivacy(v: boolean): Promise<void> {
-    this.privacyMode = v;
-    await SettingsStore.getInstance().setPrivacyModeEnabled(v);
     try {
       const context = this.getUIContext().getHostContext() as common.UIAbilityContext;
       const mainWindow = await window.getLastWindow(context);
       await mainWindow.setWindowPrivacyMode(v);
+      this.privacyMode = v;
+      await SettingsStore.getInstance().setPrivacyModeEnabled(v);
     } catch (err) {
+      const e = err as BusinessError;
+      hilog.error(0x0000, 'Privacy', 'toggle privacy mode failed. code=%{public}d msg=%{public}s', e.code, e.message);
+      // 下发失败时回滚界面状态到持久化值，避免开关显示开启但实际未生效
+      this.privacyMode = await SettingsStore.getInstance().isPrivacyModeEnabled();
       this.getUIContext().getPromptAction().showToast({ message: '隐私模式设置失败' });
     }
   }

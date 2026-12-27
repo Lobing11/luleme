@@ -18,6 +18,10 @@
         // 系统级提醒代理：定时提醒通过 reminderAgentManager.publishReminder 发布，
         // 由系统调度，应用无需后台常驻，重启后提醒依然有效
         "name": "ohos.permission.PUBLISH_AGENT_REMINDER"
+      },
+      {
+        // 防截屏保护：Window.setWindowPrivacyMode 需要该权限（system_grant，无弹窗）
+        "name": "ohos.permission.PRIVACY_WINDOW"
       }
     ],
     "abilities": [

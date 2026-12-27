@@ -6,12 +6,15 @@ import { SettingsStore } from '../data/SettingsStore';
 import { LOCK_UNLOCKED_KEY } from '../common/Constants';
 import { WindowUtil } from '../common/WindowUtil';
 import { ReminderScheduler } from '../logic/ReminderScheduler';
+import { BusinessError } from '@kit.BasicServicesKit';
 
 const DOMAIN = 0x0000;
 
 export default class EntryAbility extends UIAbility {
   /** 主窗口引用：隐私模式开关变化 / 回到前台时都需要重新下发 */
   private mainWindow: window.Window | null = null;
+  /** 设置初始化（含旧版遗留清理）的 Promise，隐私模式需等它完成后再读取开关 */
+  private settingsReady: Promise<void> | null = null;
 
   onCreate(want: Want, launchParam: AbilityConstant.LaunchParam): void {
     try {
@@ -22,7 +25,7 @@ export default class EntryAbility extends UIAbility {
     // 初始化本地数据层（幂等）
     AppStorage.setOrCreate(LOCK_UNLOCKED_KEY, false);
     RecordRepository.getInstance().init(this.context);
-    this.initSettings();
+    this.settingsReady = this.initSettings();
     hilog.info(DOMAIN, 'testTag', '%{public}s', 'Ability onCreate');
   }
 
@@ -77,7 +80,8 @@ export default class EntryAbility extends UIAbility {
       await SettingsStore.getInstance().init(this.context);
       await ReminderScheduler.getInstance().cleanupLegacyGeshen();
     } catch (err) {
-      hilog.error(DOMAIN, 'testTag', 'Failed to init settings. Cause: %{public}s', JSON.stringify(err));
+      const e = err as BusinessError;
+      hilog.error(DOMAIN, 'testTag', 'Failed to init settings. code=%{public}d msg=%{public}s', e.code, e.message);
     }
   }
 
@@ -92,10 +96,18 @@ export default class EntryAbility extends UIAbility {
       return;
     }
     try {
+      // 启动早期 onWindowStageCreate / onForeground 早于 onCreate 的异步设置初始化，先等待其完成
+      if (this.settingsReady !== null) {
+        await this.settingsReady;
+      } else {
+        await SettingsStore.getInstance().init(this.context);
+      }
       const enabled = await SettingsStore.getInstance().isPrivacyModeEnabled();
       await this.mainWindow.setWindowPrivacyMode(enabled);
+      hilog.info(DOMAIN, 'testTag', 'Window privacy mode applied: %{public}s', `${enabled}`);
     } catch (err) {
-      hilog.error(DOMAIN, 'testTag', 'Failed to set privacy mode. Cause: %{public}s', JSON.stringify(err));
+      const e = err as BusinessError;
+      hilog.error(DOMAIN, 'testTag', 'Failed to set privacy mode. code=%{public}d msg=%{public}s', e.code, e.message);
     }
   }
 
