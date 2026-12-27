@@ -2,7 +2,6 @@ import { Record } from '../model/RecordModel';
 import { moodEmoji, formatDateTime } from '../model/RecordModel';
 import { RecordRepository } from '../data/RecordRepository';
 import { SettingsStore } from '../data/SettingsStore';
-import { GESHEN_TEXT } from '../logic/ReminderScheduler';
 import { CalendarHeatmap } from '../components/CalendarHeatmap';
 import { RecordEdit } from './RecordEdit';
 import { StatsPage } from './Stats';
@@ -11,16 +10,20 @@ import { LockPage } from './Lock';
 import { EmptyState } from '../components/EmptyState';
 import { StatTile } from '../components/StatTile';
 import { NavIconButton } from '../components/NavIconButton';
+import { CommonModifier, LengthMetrics } from '@kit.ArkUI';
 import {
+  HdsAnimationMode,
   HdsNavigation,
+  HdsNavigationTitleBarOptions,
+  HdsNavigationTitleMode,
   HdsTabs,
   HdsTabsController,
-  hdsMaterial,
-  HdsNavigationTitleBarOptions,
   HdsTabsFloatingStyle,
+  hdsMaterial,
   ScrollEffectType
 } from '@kit.UIDesignKit';
 import { buildSystemMaterialParams, sanitizeMaterialLevel } from '../common/MaterialConfig';
+import { CustomImmersiveStyle, MaterialUtil } from '../common/MaterialUtil';
 import {
   ROUTE_RECORD_EDIT,
   ROUTE_LOCK,
@@ -37,13 +40,13 @@ import {
   countByDayOfMonth
 } from '../logic/StatsCalculator';
 import { shiftMonth } from '../logic/CalendarUtil';
-import { loadSafeAreaInsets, SafeAreaInsets } from '../common/SafeAreaUtil';
 import {
   CARD_GAP,
   CARD_PADDING,
   CARD_RADIUS,
-  PAGE_BOTTOM_PADDING,
-  PAGE_PADDING
+  PAGE_PADDING,
+  pageBottomPadding,
+  TITLE_BAR_HEIGHT
 } from '../common/DesignTokens';
 
 @Entry
@@ -56,8 +59,21 @@ struct Index {
   /** 上一个 Tab 切换时间戳，用于丢弃连点产生的重复切换 */
   private lastTabSwitchMs: number = 0;
   @State statsTick: number = 0;
-  @State insets: SafeAreaInsets = { top: 24, bottom: 16 };
-  @State materialLevel: hdsMaterial.MaterialLevel = hdsMaterial.MaterialLevel.ADAPTIVE;
+  /** 全局共享材质档位：设置页改动后首页标题栏与底栏即时刷新 */
+  @StorageLink('luleme_material_level') materialLevelValue: number = 10;
+  /** 底部导航条高度（vp），由 WindowUtil 写入 */
+  @StorageLink('luleme_navi_indicator_height') naviIndicatorHeight: number = 0;
+  /** 状态栏高度（vp），用于内容避让悬浮标题栏 */
+  @StorageLink('luleme_status_bar_height') statusBarHeight: number = 0;
+  /** 是否在滚动时隐藏底部页签（折叠屏/宽屏才启用，普通直板机保持常显） */
+  @StorageLink('luleme_need_dynamic_hide_bar') needDynamicHideBar: boolean = false;
+
+  /** 三个 Tab 的滚动容器：供标题栏渐变模糊、滚动隐藏和底栏动画共用 */
+  private homeScroller: Scroller = new Scroller();
+  private statsScroller: Scroller = new Scroller();
+  private settingsScroller: Scroller = new Scroller();
+  /** 底栏当前是否处于「滚动隐藏」状态 */
+  private isScrollUp: boolean = false;
 
   @State records: Record[] = [];
   @State viewYear: number = 2025;
@@ -94,15 +110,10 @@ struct Index {
     this.viewMonth = now.getMonth();
     RecordRepository.getInstance().subscribe(this.onRecordsChanged);
     this.refresh();
-    this.loadInsets();
   }
 
   aboutToDisappear(): void {
     RecordRepository.getInstance().unsubscribe(this.onRecordsChanged);
-  }
-
-  private async loadInsets(): Promise<void> {
-    this.insets = await loadSafeAreaInsets(this.getUIContext());
   }
 
   onPageShow(): void {
@@ -113,7 +124,54 @@ struct Index {
 
   private async loadMaterialLevel(): Promise<void> {
     const stored = await SettingsStore.getInstance().getMaterialLevel();
-    this.materialLevel = sanitizeMaterialLevel(stored);
+    const level: hdsMaterial.MaterialLevel = sanitizeMaterialLevel(stored);
+    if (this.materialLevelValue !== level) {
+      this.materialLevelValue = level;
+    }
+  }
+
+  private currentMaterialLevel(): hdsMaterial.MaterialLevel {
+    return sanitizeMaterialLevel(this.materialLevelValue);
+  }
+
+  /**
+   * 滚动驱动底栏显隐（对照示例 handleTabBarAnimation）。
+   * 仅在接近方形的折叠屏/宽屏上启用，避免普通手机上滑动内容时底栏频繁躲藏。
+   */
+  private handleTabBarAnimation(yOffset: number): void {
+    if (!this.needDynamicHideBar) {
+      return;
+    }
+    if (yOffset > 0 && !this.isScrollUp) {
+      this.isScrollUp = true;
+      this.tabsController.applyHideAnimation(HdsAnimationMode.SCROLL_ANIMATION);
+    } else if (yOffset < 0 && this.isScrollUp) {
+      this.isScrollUp = false;
+      this.tabsController.applyShowAnimation(HdsAnimationMode.SCROLL_ANIMATION);
+    }
+  }
+
+  /** 品牌主按钮材质：ULTRA_THIN + 主色着色；不支持 UI Material 时回退为主色背景 */
+  private primaryButtonModifier(): CommonModifier {
+    return MaterialUtil.getMaterialModifier({
+      modifier: new CommonModifier(),
+      style: CustomImmersiveStyle.ULTRA_THIN,
+      // 主按钮保持品牌实色（对照示例按钮用法：canUseUIMaterial=false，走背景色回退）
+      canUseUIMaterial: false,
+      backgroundColor: $r('app.color.color_primary'),
+      materialColor: $r('app.color.color_primary')
+    });
+  }
+
+  /** 日详情底部弹层：THICK UI Material；不支持时回退卡片底色 */
+  private daySheetOptions(): SheetOptions {
+    const options: SheetOptions = {
+      height: 440,
+      showClose: true,
+      dragBar: true,
+      backgroundColor: $r('app.color.color_card')
+    };
+    return MaterialUtil.getMaterialOptions<SheetOptions>(options) as SheetOptions;
   }
 
   private async checkLock(): Promise<void> {
@@ -144,12 +202,6 @@ struct Index {
         const passed: boolean = now.getHours() * 60 + now.getMinutes() >= hour * 60 + minute;
         if (passed && this.todayTotal === 0) {
           message = await store.getReminderText();
-        }
-      }
-      if (message.length === 0 && await store.isGeshenEnabled() && this.records.length > 0) {
-        const elapsed: number = Date.now() - this.records[0].timestamp;
-        if (elapsed >= 8 * 60 * 60 * 1000) {
-          message = GESHEN_TEXT;
         }
       }
     } catch (err) {
@@ -373,28 +425,35 @@ struct Index {
 
     this.currentTab = idx;
     this.tabsController.changeIndex(idx);
+    // 切换 Tab 时恢复底栏，避免在隐藏状态下换页后一直看不到导航
+    if (this.needDynamicHideBar && this.isScrollUp) {
+      this.isScrollUp = false;
+      this.tabsController.applyShowAnimation(HdsAnimationMode.CLICK_ANIMATION);
+    }
     if (idx === 0) {
       // 回到日历时补一次读库：其他 Tab 里清空/导入数据后，日历页也能立刻对齐
       this.refresh();
     }
   }
 
-  /** 标题栏沉浸光感（HdsNavigation.titleBar.style） */
+  /** 标题栏沉浸光感（HdsNavigation.titleBar.style）；材质档位统一在设置页调整 */
   private titleBarOptions(): HdsNavigationTitleBarOptions {
     return {
       style: {
         scrollEffectOpts: {
           enableScrollEffect: true,
-          scrollEffectType: ScrollEffectType.GRADIENT_BLUR
+          scrollEffectType: ScrollEffectType.GRADIENT_BLUR,
+          blurEffectiveEndOffset: LengthMetrics.vp(this.statusBarHeight + TITLE_BAR_HEIGHT)
         },
-        systemMaterialEffect: buildSystemMaterialParams(this.materialLevel)
+        systemMaterialEffect: buildSystemMaterialParams(this.currentMaterialLevel())
       },
       content: {
         title: {
           mainTitle: this.currentTitle()
         }
       },
-      enableComponentSafeArea: true
+      avoidLayoutSafeArea: true,
+      enableComponentSafeArea: false
     };
   }
 
@@ -410,8 +469,9 @@ struct Index {
   private barFloatingStyle(): HdsTabsFloatingStyle {
     return {
       barSideMargin: PAGE_PADDING,
-      barBottomMargin: 8 + this.insets.bottom,
-      systemMaterialEffect: buildSystemMaterialParams(this.materialLevel)
+      barBottomMargin: 8 + this.naviIndicatorHeight,
+      adaptToHandedness: true,
+      systemMaterialEffect: buildSystemMaterialParams(this.currentMaterialLevel())
     };
   }
 
@@ -611,7 +671,8 @@ struct Index {
     .width('100%')
     .height('100%')
     .padding(16)
-    .backgroundColor($r('app.color.color_card'))
+    // 弹层背景交给 SheetOptions（材质 / 降级底色），内容保持透明
+    .backgroundColor(Color.Transparent)
   }
 
   build() {
@@ -621,7 +682,7 @@ struct Index {
         TabContent() {
           Column() {
             // 上半部分可滚动：热力图 + 图例 + 迷你统计 + 空态
-            Scroll() {
+            Scroll(this.homeScroller) {
               Column({ space: CARD_GAP }) {
                 Column({ space: 8 }) {
                   Row() {
@@ -709,6 +770,10 @@ struct Index {
             .align(Alignment.Top)
             .scrollBar(BarState.Off)
             .edgeEffect(EdgeEffect.Spring)
+            .onScrollFrameBegin((offset: number, state: ScrollState) => {
+              this.handleTabBarAnimation(offset);
+              return { offsetRemain: offset };
+            })
 
             // 主操作常驻底部：不再依赖剩余高度，任何屏幕都能点到
             Button('＋ 记一笔')
@@ -716,7 +781,7 @@ struct Index {
               .constraintSize({ minHeight: 50 })
               .fontSize(17)
               .fontColor($r('app.color.color_white'))
-              .backgroundColor($r('app.color.color_primary'))
+              .attributeModifier(this.primaryButtonModifier())
               .borderRadius(25)
               .margin({ top: 8 })
               .onClick(() => {
@@ -726,20 +791,26 @@ struct Index {
           }
           .width('100%')
           .height('100%')
-          .padding({ left: PAGE_PADDING, right: PAGE_PADDING, bottom: PAGE_BOTTOM_PADDING })
-          .backgroundColor($r('app.color.color_bg'))
-          .bindSheet($$this.showDaySheet, this.daySheet(), {
-            height: 440,
-            showClose: true,
-            dragBar: true,
-            backgroundColor: $r('app.color.color_card')
+          .padding({
+            left: PAGE_PADDING,
+            right: PAGE_PADDING,
+            top: this.statusBarHeight + TITLE_BAR_HEIGHT,
+            bottom: pageBottomPadding(this.naviIndicatorHeight)
           })
+          .backgroundColor($r('app.color.color_bg'))
+          .bindSheet($$this.showDaySheet, this.daySheet(), this.daySheetOptions())
         }
         .tabBar(this.capsuleItem($r('sys.symbol.calendar'), '日历', 0))
 
         TabContent() {
           Column() {
-            StatsPage({ refreshTick: this.statsTick })
+            StatsPage({
+              refreshTick: this.statsTick,
+              scroller: this.statsScroller,
+              onScrollFrame: (yOffset: number) => {
+                this.handleTabBarAnimation(yOffset);
+              }
+            })
           }
           .width('100%')
           .height('100%')
@@ -748,7 +819,12 @@ struct Index {
 
         TabContent() {
           Column() {
-            SettingsPage()
+            SettingsPage({
+              scroller: this.settingsScroller,
+              onScrollFrame: (yOffset: number) => {
+                this.handleTabBarAnimation(yOffset);
+              }
+            })
           }
           .width('100%')
           .height('100%')
@@ -785,8 +861,16 @@ struct Index {
       .expandSafeArea([SafeAreaType.SYSTEM], [SafeAreaEdge.BOTTOM])
     }
     .titleBar(this.titleBarOptions())
+    .titleMode(HdsNavigationTitleMode.MINI)
+    .hideBackButton(true)
     .mode(NavigationMode.Stack)
     .navDestination(this.PageMap)
+    // 全屏铺到状态栏/导航条下方，由 HDS 标题栏与页面顶部留白负责安全区
+    .ignoreLayoutSafeArea([LayoutSafeAreaType.SYSTEM], [LayoutSafeAreaEdge.TOP, LayoutSafeAreaEdge.BOTTOM])
+    // 标题栏滚动渐变模糊绑定三个 Tab 的滚动容器
+    .bindToScrollable([this.homeScroller, this.statsScroller, this.settingsScroller])
+    // 注意：这里不启用 dynamicHideTitleBar。首页为多 Tab 共用同一标题栏，
+    // 子页滚动隐藏后切 Tab 会残留隐藏状态；标题栏常显 + 渐变模糊更稳定。
   }
 
   /** 只有往回看时才允许继续往后翻月（当前月不能再往后） */

@@ -7,6 +7,9 @@
 import { SettingsStore } from '../data/SettingsStore';
 import { verifyPin, getBiometricStatus, startBiometricAuth } from '../logic/SecurityUtil';
 import { LOCK_UNLOCKED_KEY } from '../common/Constants';
+import { CommonModifier } from '@kit.ArkUI';
+import { HdsNavDestination } from '@kit.UIDesignKit';
+import { CustomImmersiveStyle, MaterialUtil } from '../common/MaterialUtil';
 
 @Component
 export struct LockPage {
@@ -15,6 +18,7 @@ export struct LockPage {
   @State bioEnabled: boolean = false;
   @State bioAvailable: boolean = false;
   @State bioEnrolled: boolean = false;
+  @StorageLink('luleme_navi_indicator_height') naviIndicatorHeight: number = 0;
   private salt: string = '';
   private hash: string = '';
   private verifying: boolean = false;
@@ -69,6 +73,17 @@ export struct LockPage {
     }
   }
 
+  /** 解锁按钮材质：ULTRA_THIN + 主色浅底着色；不支持时回退原浅色背景 */
+  private unlockButtonModifier(): CommonModifier {
+    return MaterialUtil.getMaterialModifier({
+      modifier: new CommonModifier(),
+      style: CustomImmersiveStyle.ULTRA_THIN,
+      canUseUIMaterial: false,
+      backgroundColor: $r('app.color.color_primary_soft'),
+      materialColor: $r('app.color.color_primary_soft')
+    });
+  }
+
   private async biometric(): Promise<void> {
     const ok = await startBiometricAuth('解锁鹿了么');
     if (ok) {
@@ -113,7 +128,7 @@ export struct LockPage {
   }
 
   build() {
-    NavDestination() {
+    HdsNavDestination() {
       Column({ space: 20 }) {
         Blank()
           .layoutWeight(1)
@@ -165,7 +180,7 @@ export struct LockPage {
           Button('指纹 / 人脸解锁')
             .fontSize(14)
             .fontColor($r('app.color.color_primary'))
-            .backgroundColor($r('app.color.color_primary_soft'))
+            .attributeModifier(this.unlockButtonModifier())
             .borderRadius(22)
             .height(44)
             .onClick(() => {
@@ -181,9 +196,12 @@ export struct LockPage {
       }
       .width('100%')
       .height('100%')
+      .padding({ bottom: this.naviIndicatorHeight })
       .backgroundColor($r('app.color.color_bg'))
     }
     .hideTitleBar(true)
+    .ignoreLayoutSafeArea([LayoutSafeAreaType.SYSTEM], [LayoutSafeAreaEdge.TOP, LayoutSafeAreaEdge.BOTTOM])
+    .backgroundColor($r('app.color.color_bg'))
     .onBackPressed(() => {
       // 未解锁不允许返回
       return true;

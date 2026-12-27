@@ -4,6 +4,8 @@ import { window } from '@kit.ArkUI';
 import { RecordRepository } from '../data/RecordRepository';
 import { SettingsStore } from '../data/SettingsStore';
 import { LOCK_UNLOCKED_KEY } from '../common/Constants';
+import { WindowUtil } from '../common/WindowUtil';
+import { ReminderScheduler } from '../logic/ReminderScheduler';
 
 const DOMAIN = 0x0000;
 
@@ -20,7 +22,7 @@ export default class EntryAbility extends UIAbility {
     // 初始化本地数据层（幂等）
     AppStorage.setOrCreate(LOCK_UNLOCKED_KEY, false);
     RecordRepository.getInstance().init(this.context);
-    SettingsStore.getInstance().init(this.context);
+    this.initSettings();
     hilog.info(DOMAIN, 'testTag', '%{public}s', 'Ability onCreate');
   }
 
@@ -32,13 +34,13 @@ export default class EntryAbility extends UIAbility {
     // Main window is created, set main page for this ability
     hilog.info(DOMAIN, 'testTag', '%{public}s', 'Ability onWindowStageCreate');
 
-    // 沉浸式：窗口铺满全屏，并隐藏状态栏与手势导航条，真正做到全屏显示
+    // 沉浸式：窗口铺满全屏（内容延伸到系统栏下方），系统栏保持可见
     try {
       const mainWindow = windowStage.getMainWindowSync();
       this.mainWindow = mainWindow;
+      // 全屏布局：内容延伸到状态栏与导航条下方，但保留系统栏可见，
+      // 这样 HDS 沉浸光感材质（渐变模糊/材质层）才能与系统栏协同工作。
       mainWindow.setWindowLayoutFullScreen(true);
-      mainWindow.setSpecificSystemBarEnabled('status', false);
-      mainWindow.setSpecificSystemBarEnabled('navigation', false);
     } catch (err) {
       hilog.error(DOMAIN, 'testTag', 'Failed to set fullscreen. Cause: %{public}s', JSON.stringify(err));
     }
@@ -51,12 +53,14 @@ export default class EntryAbility extends UIAbility {
         hilog.error(DOMAIN, 'testTag', 'Failed to load the content. Cause: %{public}s', JSON.stringify(err));
         return;
       }
+      WindowUtil.initialize(windowStage);
       hilog.info(DOMAIN, 'testTag', 'Succeeded in loading the content.');
     });
   }
 
   onWindowStageDestroy(): void {
     // Main window is destroyed, release UI related resources
+    WindowUtil.release();
     this.mainWindow = null;
     hilog.info(DOMAIN, 'testTag', '%{public}s', 'Ability onWindowStageDestroy');
   }
@@ -65,6 +69,16 @@ export default class EntryAbility extends UIAbility {
     // Ability has brought to foreground
     this.applyPrivacyMode();
     hilog.info(DOMAIN, 'testTag', '%{public}s', 'Ability onForeground');
+  }
+
+  /** 初始化设置存储，并一次性清理旧版葛神模式遗留的提醒与设置 */
+  private async initSettings(): Promise<void> {
+    try {
+      await SettingsStore.getInstance().init(this.context);
+      await ReminderScheduler.getInstance().cleanupLegacyGeshen();
+    } catch (err) {
+      hilog.error(DOMAIN, 'testTag', 'Failed to init settings. Cause: %{public}s', JSON.stringify(err));
+    }
   }
 
   /**

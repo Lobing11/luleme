@@ -8,8 +8,17 @@ import { RecordRepository } from '../data/RecordRepository';
 import { Record } from '../model/RecordModel';
 import { MOODS, DEFAULT_MOOD, MoodOption } from '../model/RecordModel';
 import { RecordEditParam } from '../common/Constants';
-import { ReminderScheduler } from '../logic/ReminderScheduler';
-import { CARD_RADIUS, PAGE_PADDING } from '../common/DesignTokens';
+import { CommonModifier } from '@kit.ArkUI';
+import {
+  HdsNavDestination,
+  HdsNavDestinationTitleMode,
+  HdsNavigationTitleBarOptions,
+  hdsMaterial,
+  ScrollEffectType
+} from '@kit.UIDesignKit';
+import { buildSystemMaterialParams, sanitizeMaterialLevel } from '../common/MaterialConfig';
+import { CustomImmersiveStyle, MaterialUtil } from '../common/MaterialUtil';
+import { CARD_RADIUS, PAGE_PADDING, TITLE_BAR_HEIGHT } from '../common/DesignTokens';
 
 const DATE_PICKER_START: number = 2015;
 const DATE_PICKER_END: number = 2035;
@@ -22,6 +31,46 @@ export struct RecordEdit {
   @State mood: number = DEFAULT_MOOD;
   @State note: string = '';
   @State saving: boolean = false;
+  /** 全局材质档位（与首页/设置页实时同步） */
+  @StorageLink('luleme_material_level') materialLevelValue: number = 10;
+  @StorageLink('luleme_status_bar_height') statusBarHeight: number = 0;
+  @StorageLink('luleme_navi_indicator_height') naviIndicatorHeight: number = 0;
+  private scroller: Scroller = new Scroller();
+
+  private currentMaterialLevel(): hdsMaterial.MaterialLevel {
+    return sanitizeMaterialLevel(this.materialLevelValue);
+  }
+
+  /** 标题栏沉浸光感：渐变模糊 + HDS 材质（对照示例 HdsNavDestination） */
+  private titleBarOptions(): HdsNavigationTitleBarOptions {
+    return {
+      content: {
+        title: {
+          mainTitle: this.editing ? '编辑记录' : '新增记录'
+        }
+      },
+      style: {
+        scrollEffectOpts: {
+          enableScrollEffect: true,
+          scrollEffectType: ScrollEffectType.GRADIENT_BLUR
+        },
+        systemMaterialEffect: buildSystemMaterialParams(this.currentMaterialLevel())
+      },
+      avoidLayoutSafeArea: true,
+      enableComponentSafeArea: false
+    };
+  }
+
+  /** 主按钮材质：ULTRA_THIN + 主色着色；不支持 UI Material 时回退主色背景 */
+  private saveButtonModifier(): CommonModifier {
+    return MaterialUtil.getMaterialModifier({
+      modifier: new CommonModifier(),
+      style: CustomImmersiveStyle.ULTRA_THIN,
+      canUseUIMaterial: false,
+      backgroundColor: $r('app.color.color_primary'),
+      materialColor: $r('app.color.color_primary')
+    });
+  }
 
   private async setup(param: RecordEditParam | null): Promise<void> {
     if (param !== null && param.id !== undefined && param.id > 0) {
@@ -60,10 +109,6 @@ export struct RecordEdit {
         this.getUIContext().getPromptAction().showToast({ message: '已保存修改' });
       } else {
         await repo.add(this.dateMs, this.mood, this.note);
-        // 葛神模式：每次新增记录后重建"8 小时后"的一次性提醒（开关关闭时内部直接返回）。
-        // 这里用当前时间而不是记录时间：补记昨天的记录时，仍然应该是"从此刻起 8 小时"，
-        // 否则触发时间会落在过去，系统会直接拒收。
-        await ReminderScheduler.getInstance().onRecordCreated(Date.now());
         this.getUIContext().getPromptAction().showToast({ message: '已记录' });
       }
       this.queryNavigationInfo()?.pathStack.pop();
@@ -142,8 +187,8 @@ export struct RecordEdit {
   }
 
   build() {
-    NavDestination() {
-      Scroll() {
+    HdsNavDestination() {
+      Scroll(this.scroller) {
         Column({ space: 16 }) {
           // 日期 / 时间
           Column({ space: 0 }) {
@@ -195,14 +240,20 @@ export struct RecordEdit {
             .height(48)
             .fontSize(16)
             .fontColor($r('app.color.color_white'))
-            .backgroundColor($r('app.color.color_primary'))
+            .attributeModifier(this.saveButtonModifier())
             .borderRadius(24)
             .onClick(() => {
               this.save();
             })
         }
         .width('100%')
-        .padding(PAGE_PADDING)
+        .padding({
+          left: PAGE_PADDING,
+          right: PAGE_PADDING,
+          // HdsNavDestination 标题栏悬浮在内容之上，顶部避让状态栏 + 标题栏
+          top: this.statusBarHeight + TITLE_BAR_HEIGHT + 8,
+          bottom: PAGE_PADDING + this.naviIndicatorHeight
+        })
       }
       .width('100%')
       // 内容不足一屏时 Scroll 默认垂直居中（页面顶部会出现大片空白），强制顶部对齐
@@ -212,7 +263,11 @@ export struct RecordEdit {
       .height('100%')
       .backgroundColor($r('app.color.color_bg'))
     }
-    .title(this.editing ? '编辑记录' : '新增记录')
+    .titleBar(this.titleBarOptions())
+    .titleMode(HdsNavDestinationTitleMode.MINI)
+    .bindToScrollable([this.scroller])
+    .ignoreLayoutSafeArea([LayoutSafeAreaType.SYSTEM], [LayoutSafeAreaEdge.TOP, LayoutSafeAreaEdge.BOTTOM])
+    .backgroundColor($r('app.color.color_bg'))
     .onReady((ctx: NavDestinationContext) => {
       let param: RecordEditParam | null = null;
       if (ctx.pathInfo.param !== null && ctx.pathInfo.param !== undefined) {

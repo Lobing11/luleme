@@ -20,9 +20,9 @@ const KEY_REMINDER_MINUTE: string = 'reminder_minute';
 const KEY_REMINDER_TEXT: string = 'reminder_text';
 /** 已发布的每日提醒 id（逗号分隔），撤销时逐个 cancel */
 const KEY_REMINDER_IDS: string = 'reminder_ids';
-/** 葛神模式：记录后 8 小时提醒 */
-const KEY_GESHEN_ENABLED: string = 'geshen_enabled';
-const KEY_GESHEN_REMINDER_ID: string = 'geshen_reminder_id';
+/** 旧版葛神模式遗留键（功能已移除，仅用于升级时一次性清理） */
+const KEY_LEGACY_GESHEN_ENABLED: string = 'geshen_enabled';
+const KEY_LEGACY_GESHEN_REMINDER_ID: string = 'geshen_reminder_id';
 /** 防截屏 / 任务缩略图遮罩，默认开启 */
 const KEY_PRIVACY_MODE: string = 'privacy_mode_enabled';
 
@@ -158,24 +158,16 @@ export class SettingsStore {
     await this.requirePref().flush();
   }
 
-  // ---- 葛神模式 ----
+  // ---- 旧版葛神模式遗留清理 ----
 
-  async isGeshenEnabled(): Promise<boolean> {
-    return await this.requirePref().get(KEY_GESHEN_ENABLED, false) as boolean;
-  }
-
-  async setGeshenEnabled(enabled: boolean): Promise<void> {
-    await this.requirePref().put(KEY_GESHEN_ENABLED, enabled);
-    await this.requirePref().flush();
-  }
-
-  async getGeshenReminderId(): Promise<number> {
-    return await this.requirePref().get(KEY_GESHEN_REMINDER_ID, 0) as number;
-  }
-
-  async setGeshenReminderId(id: number): Promise<void> {
-    await this.requirePref().put(KEY_GESHEN_REMINDER_ID, id);
-    await this.requirePref().flush();
+  /** 读取并清除旧版葛神模式遗留的提醒 id 与开关，返回遗留的提醒 id（无则 0） */
+  async clearLegacyGeshen(): Promise<number> {
+    const pref = this.requirePref();
+    const id = await pref.get(KEY_LEGACY_GESHEN_REMINDER_ID, 0) as number;
+    await pref.delete(KEY_LEGACY_GESHEN_ENABLED);
+    await pref.delete(KEY_LEGACY_GESHEN_REMINDER_ID);
+    await pref.flush();
+    return id;
   }
 
   // ---- 隐私 ----

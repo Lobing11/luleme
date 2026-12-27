@@ -4,16 +4,16 @@
 
 ## 项目简介
 
-- **平台**：HarmonyOS NEXT（API 24 / 6.1.1），ArkTS + ArkUI 声明式（Stage 模型）
+- **平台**：HarmonyOS NEXT（API 26 / 26.0.1），ArkTS + ArkUI 声明式（Stage 模型）
 - **定位**：本地私密健康记录工具。**零网络权限**，所有数据仅存设备本地
 - **许可**：MIT
 
 ## 环境准备
 
-1. 安装 [DevEco Studio](https://developer.huawei.com/consumer/cn/deveco-studio/)（5.x，含 HarmonyOS 6.1.1 SDK）
+1. 安装 [DevEco Studio](https://developer.huawei.com/consumer/cn/deveco-studio/)（26.x，含 HarmonyOS 26.0.1 SDK）
 2. 克隆仓库并打开工程
 3. 本地签名：`File > Project Structure > Signing Configs` 勾选「自动生成签名」（开源版 `build-profile.json5` 不含签名配置，这是刻意的）
-4. 连接真机（API 24）或模拟器，点击 Run
+4. 连接真机（API 26）或模拟器，点击 Run
 
 ## 报告 Issue
 

@@ -32,3 +32,15 @@ export const PAGE_BOTTOM_PADDING: number = BAR_RESERVED + 16;
 
 /** 主按钮最小高度（用 minHeight 而非固定高度，兼容大字号） */
 export const BUTTON_MIN_HEIGHT: number = 48;
+
+/** HDS 标题栏在手机上的标准高度（vp），用于让内容避让悬浮标题栏 */
+export const TITLE_BAR_HEIGHT: number = 56;
+
+/**
+ * 动态底部留白：在固定预留（悬浮导航栏 56 + 8 底距 + 16 呼吸）基础上叠加系统导航条高度。
+ * 参考示例：内容底部边距 = 导航条高度 + 64，避免最后一张卡片被底栏/手势条遮挡。
+ */
+export function pageBottomPadding(naviIndicatorHeight: number): number {
+  const safeBottom: number = naviIndicatorHeight > 0 ? naviIndicatorHeight : 0;
+  return PAGE_BOTTOM_PADDING + safeBottom;
+}

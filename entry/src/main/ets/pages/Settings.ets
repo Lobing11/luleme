@@ -23,7 +23,15 @@ import {
   sanitizeMaterialLevel,
   supportsImmersiveMaterial
 } from '../common/MaterialConfig';
-import { CARD_PADDING, CARD_RADIUS, DIVIDER_INSET, PAGE_BOTTOM_PADDING, PAGE_PADDING, ROW_HEIGHT } from '../common/DesignTokens';
+import {
+  CARD_PADDING,
+  CARD_RADIUS,
+  DIVIDER_INSET,
+  PAGE_PADDING,
+  pageBottomPadding,
+  ROW_HEIGHT,
+  TITLE_BAR_HEIGHT
+} from '../common/DesignTokens';
 
 interface BackupPayload {
   app: string;
@@ -31,6 +39,10 @@ interface BackupPayload {
   exportedAt: number;
   records: Record[];
 }
+
+/** 关于页外部链接（仅交给系统浏览器打开，应用自身不联网） */
+const GITHUB_REPO_URL: string = 'https://github.com/Lobing11/luleme';
+const AUTHOR_URL: string = 'https://github.com/Lobing11';
 
 /** 读取应用自身 versionName，失败时返回空串（界面不显示版本号而不是显示错的） */
 function readVersionLabel(): string {
@@ -63,7 +75,16 @@ function backupFileName(ts: number): string {
 
 @Component
 export struct SettingsPage {
-  @State materialLevel: hdsMaterial.MaterialLevel = hdsMaterial.MaterialLevel.ADAPTIVE;
+  /** 全局共享材质档位：与首页标题栏/底栏实时同步 */
+  @StorageLink('luleme_material_level') materialLevel: number = 10;
+  /** 底部导航条高度（vp） */
+  @StorageLink('luleme_navi_indicator_height') naviIndicatorHeight: number = 0;
+  /** 状态栏高度（vp） */
+  @StorageLink('luleme_status_bar_height') statusBarHeight: number = 0;
+  /** 由首页传入的滚动容器与滚动帧回调 */
+  scroller: Scroller = new Scroller();
+  onScrollFrame: (yOffset: number) => void = () => {
+  };
   @State lockEnabled: boolean = false;
   @State hasPin: boolean = false;
   @State bioEnabled: boolean = false;
@@ -86,9 +107,6 @@ export struct SettingsPage {
   /** 文案输入的防抖计时器：连续输入时只在停手后写一次库 + 重发一次提醒 */
   private reminderTextTimer: number = -1;
 
-  // ---- 葛神模式：记录后 8 小时提醒 ----
-  @State geshenEnabled: boolean = false;
-
   // ---- 防截屏 ----
   @State privacyMode: boolean = true;
 
@@ -99,7 +117,10 @@ export struct SettingsPage {
 
   private async load(): Promise<void> {
     const store = SettingsStore.getInstance();
-    this.materialLevel = sanitizeMaterialLevel(await store.getMaterialLevel());
+    const level: hdsMaterial.MaterialLevel = sanitizeMaterialLevel(await store.getMaterialLevel());
+    if (this.materialLevel !== level) {
+      this.materialLevel = level;
+    }
     this.lockEnabled = await store.isLockEnabled();
     this.hasPin = await store.hasPin();
     this.bioEnabled = await store.isBiometricEnabled();
@@ -110,7 +131,6 @@ export struct SettingsPage {
     this.reminderHour = await store.getReminderHour();
     this.reminderMinute = await store.getReminderMinute();
     this.reminderText = await store.getReminderText();
-    this.geshenEnabled = await store.isGeshenEnabled();
     this.privacyMode = await store.isPrivacyModeEnabled();
   }
 
@@ -228,33 +248,6 @@ export struct SettingsPage {
     }, 800);
   }
 
-  private async onToggleGeshen(v: boolean): Promise<void> {
-    this.geshenEnabled = v;
-    await SettingsStore.getInstance().setGeshenEnabled(v);
-    const scheduler = ReminderScheduler.getInstance();
-    if (!v) {
-      await scheduler.cancelGeshen();
-      return;
-    }
-    const allowed: boolean = await this.ensureNotificationAllowed();
-    if (!allowed) {
-      this.geshenEnabled = false;
-      await SettingsStore.getInstance().setGeshenEnabled(false);
-      this.getUIContext().getPromptAction().showToast({ message: '需要允许通知才能收到提醒' });
-      return;
-    }
-    this.getUIContext().getPromptAction().showToast({
-      message: '葛神模式：记录后 8 小时提醒你再来一次'
-    });
-    // 开启时按"最近一次记录"安排：没有记录就等下次记录后再生效
-    const records: Record[] = await RecordRepository.getInstance().getAll();
-    const lastTs: number = records.length > 0 ? records[0].timestamp : 0;
-    await scheduler.syncGeshenFromLastRecord(lastTs);
-    this.getUIContext().getPromptAction().showToast({
-      message: lastTs > 0 ? '已按最近一次记录安排提醒' : '已开启，下次记录后 8 小时提醒'
-    });
-  }
-
   private async onTogglePrivacy(v: boolean): Promise<void> {
     this.privacyMode = v;
     await SettingsStore.getInstance().setPrivacyModeEnabled(v);
@@ -264,6 +257,15 @@ export struct SettingsPage {
       await mainWindow.setWindowPrivacyMode(v);
     } catch (err) {
       this.getUIContext().getPromptAction().showToast({ message: '隐私模式设置失败' });
+    }
+  }
+
+  private async openExternalLink(url: string): Promise<void> {
+    try {
+      const context = this.getUIContext().getHostContext() as common.UIAbilityContext;
+      await context.openLink(url);
+    } catch (err) {
+      this.getUIContext().getPromptAction().showToast({ message: '无法打开链接' });
     }
   }
 
@@ -353,6 +355,7 @@ export struct SettingsPage {
     if (this.materialLevel === level) {
       return;
     }
+    // @StorageLink 同步写入全局 AppStorage，首页标题栏/底栏即时重建
     this.materialLevel = level;
     await SettingsStore.getInstance().setMaterialLevel(level);
     this.getUIContext().getPromptAction().showToast({ message: '沉浸光感档位已切换' });
@@ -510,7 +513,7 @@ export struct SettingsPage {
       .fontSize(13)
       .fontColor($r('app.color.color_text_secondary'))
       .width('100%')
-      .margin({ top: 8, bottom: 4 })
+      .margin({ top: 8, bottom: 0 })
   }
 
   /**
@@ -578,24 +581,6 @@ export struct SettingsPage {
     .layoutWeight(1)
   }
 
-  /** 葛神模式行 */
-  @Builder
-  geshenRow() {
-    Row() {
-      Column({ space: 2 }) {
-        Text('葛神模式')
-          .fontSize(15)
-          .fontColor($r('app.color.color_text_primary'))
-        Text(this.geshenEnabled ? '记录后 8 小时提醒一次' : '记录后 8 小时，提醒你变得更强')
-          .fontSize(12)
-          .fontColor($r('app.color.color_text_secondary'))
-      }
-      .alignItems(HorizontalAlign.Start)
-      .layoutWeight(1)
-    }
-    .layoutWeight(1)
-  }
-
   /** 防截屏行 */
   @Builder
   privacyRow() {
@@ -624,7 +609,7 @@ export struct SettingsPage {
       Blank()
       Text(this.reminderTimeLabel())
         .fontSize(15)
-        .fontColor(this.reminderEnabled ? $r('app.color.color_primary') : $r('app.color.color_text_secondary'))
+        .fontColor($r('app.color.color_primary'))
       SymbolGlyph($r('sys.symbol.chevron_right'))
         .fontSize(16)
         .fontColor([$r('app.color.color_text_secondary')])
@@ -632,8 +617,6 @@ export struct SettingsPage {
     .width('100%')
     .height(ROW_HEIGHT)
     .padding({ left: CARD_PADDING, right: CARD_PADDING })
-    .enabled(this.reminderEnabled)
-    .opacity(this.reminderEnabled ? 1 : 0.4)
     .onClick(() => {
       this.pickReminderTime();
     })
@@ -652,7 +635,6 @@ export struct SettingsPage {
         .height(44)
         .borderRadius(10)
         .backgroundColor($r('app.color.color_bg'))
-        .enabled(this.reminderEnabled)
         .onChange((v: string) => {
           this.onReminderTextChange(v);
         })
@@ -663,7 +645,6 @@ export struct SettingsPage {
     .alignItems(HorizontalAlign.Start)
     .width('100%')
     .padding({ left: CARD_PADDING, right: CARD_PADDING, top: 12, bottom: 12 })
-    .opacity(this.reminderEnabled ? 1 : 0.4)
   }
 
   @Builder
@@ -745,9 +726,9 @@ export struct SettingsPage {
 
   build() {
     Column() {
-      Scroll() {
-        Column({ space: 10 }) {
-          this.sectionTitle('隐私锁')
+      Scroll(this.scroller) {
+        Column({ space: 6 }) {
+          this.sectionTitle('隐私与安全')
           Column({ space: 0 }) {
             Row() {
               this.lockSettingRow()
@@ -870,29 +851,16 @@ export struct SettingsPage {
             .width('100%')
             .padding({ left: CARD_PADDING, right: CARD_PADDING })
             .height(ROW_HEIGHT)
-            Divider()
-              .color($r('app.color.color_border'))
-              .margin({ left: DIVIDER_INSET, right: DIVIDER_INSET })
-            this.reminderTimeRow()
-            Divider()
-              .color($r('app.color.color_border'))
-              .margin({ left: DIVIDER_INSET, right: DIVIDER_INSET })
-            this.reminderTextRow()
-            Divider()
-              .color($r('app.color.color_border'))
-              .margin({ left: DIVIDER_INSET, right: DIVIDER_INSET })
-            Row() {
-              this.geshenRow()
-              Toggle({ type: ToggleType.Switch, isOn: this.geshenEnabled })
-                .selectedColor($r('app.color.color_primary'))
-                .onChange((v: boolean) => {
-                  this.onToggleGeshen(v);
-                })
-                .accessibilityText('葛神模式开关')
+            if (this.reminderEnabled) {
+              Divider()
+                .color($r('app.color.color_border'))
+                .margin({ left: DIVIDER_INSET, right: DIVIDER_INSET })
+              this.reminderTimeRow()
+              Divider()
+                .color($r('app.color.color_border'))
+                .margin({ left: DIVIDER_INSET, right: DIVIDER_INSET })
+              this.reminderTextRow()
             }
-            .width('100%')
-            .padding({ left: CARD_PADDING, right: CARD_PADDING })
-            .height(ROW_HEIGHT)
           }
           .width('100%')
           .borderRadius(CARD_RADIUS)
@@ -922,72 +890,109 @@ export struct SettingsPage {
 
           this.sectionTitle('关于')
           Column({ space: 0 }) {
-            this.versionRow()
+            this.aboutHeader()
             Divider()
               .color($r('app.color.color_border'))
               .margin({ left: DIVIDER_INSET, right: DIVIDER_INSET })
-            this.aboutRow('隐私说明', '')
-            Text('所有记录仅保存在本机，应用不联网、不上传任何数据。')
-              .fontSize(13)
-              .fontColor($r('app.color.color_text_secondary'))
-              .width('100%')
-              .lineHeight(20)
-              .padding({ left: 16, right: 16, top: 12, bottom: 16 })
+            this.actionRow('GitHub 仓库', 'github.com/Lobing11/luleme', () => {
+              this.openExternalLink(GITHUB_REPO_URL);
+            })
+            Divider()
+              .color($r('app.color.color_border'))
+              .margin({ left: DIVIDER_INSET, right: DIVIDER_INSET })
+            this.actionRow('作者主页', 'github.com/Lobing11', () => {
+              this.openExternalLink(AUTHOR_URL);
+            })
+            Divider()
+              .color($r('app.color.color_border'))
+              .margin({ left: DIVIDER_INSET, right: DIVIDER_INSET })
+            this.privacyBlock()
           }
           .width('100%')
           .borderRadius(CARD_RADIUS)
           .backgroundColor($r('app.color.color_card'))
         }
         .width('100%')
-        .padding({ left: PAGE_PADDING, right: PAGE_PADDING, top: PAGE_PADDING, bottom: PAGE_BOTTOM_PADDING })
+        .padding({
+          left: PAGE_PADDING,
+          right: PAGE_PADDING,
+          top: PAGE_PADDING,
+          bottom: pageBottomPadding(this.naviIndicatorHeight)
+        })
         .alignItems(HorizontalAlign.Start)
       }
       .width('100%')
       .layoutWeight(1)
+      .onScrollFrameBegin((offset: number, state: ScrollState) => {
+        this.onScrollFrame(offset);
+        return { offsetRemain: offset };
+      })
     }
     .width('100%')
     .height('100%')
+    .padding({ top: this.statusBarHeight + TITLE_BAR_HEIGHT })
     .backgroundColor($r('app.color.color_bg'))
   }
 
-  /**
-   * 版本行。零参 @Builder 内直接读 @State —— 若按 `aboutRow('版本', this.appVersion)` 传参，
-   * 字符串会被按值固化在子树里，版本号一改就显示成旧值。
-   */
+  /** 关于头部：应用标识、版本号与一句话介绍（零参直读 @State，版本号不会固化） */
   @Builder
-  versionRow() {
-    Row() {
-      Text('版本')
-        .fontSize(15)
-        .fontColor($r('app.color.color_text_primary'))
-      Blank()
-      if (this.appVersion.length > 0) {
-        Text(this.appVersion)
-          .fontSize(15)
-          .fontColor($r('app.color.color_text_secondary'))
+  aboutHeader() {
+    Row({ space: 12 }) {
+      Row() {
+        Text('🦌')
+          .fontSize(28)
       }
+      .width(52)
+      .height(52)
+      .justifyContent(FlexAlign.Center)
+      .borderRadius(14)
+      .backgroundColor($r('app.color.color_primary_soft'))
+
+      Column({ space: 4 }) {
+        Row({ space: 8 }) {
+          Text('鹿了么')
+            .fontSize(18)
+            .fontWeight(FontWeight.Bold)
+            .fontColor($r('app.color.color_text_primary'))
+          if (this.appVersion.length > 0) {
+            Text(this.appVersion)
+              .fontSize(11)
+              .fontColor($r('app.color.color_primary'))
+              .padding({ left: 8, right: 8, top: 2, bottom: 2 })
+              .borderRadius(10)
+              .backgroundColor($r('app.color.color_primary_soft'))
+          }
+        }
+        .alignItems(VerticalAlign.Center)
+        Text('本地私密健康记录工具，记录只保存在这台设备上，不联网、不上传任何数据。')
+          .fontSize(12)
+          .fontColor($r('app.color.color_text_secondary'))
+          .lineHeight(18)
+          .width('100%')
+      }
+      .alignItems(HorizontalAlign.Start)
+      .layoutWeight(1)
     }
     .width('100%')
-    .height(ROW_HEIGHT)
-    .padding({ left: CARD_PADDING, right: CARD_PADDING })
+    .alignItems(VerticalAlign.Center)
+    .padding({ left: CARD_PADDING, right: CARD_PADDING, top: 16, bottom: 16 })
   }
 
+  /** 隐私说明：作为关于卡片底部说明，替代原来的空值行 + 独立段落 */
   @Builder
-  aboutRow(title: string, value: string) {
-    Row() {
-      Text(title)
+  privacyBlock() {
+    Column({ space: 4 }) {
+      Text('隐私说明')
         .fontSize(15)
         .fontColor($r('app.color.color_text_primary'))
-      Blank()
-      if (value.length > 0) {
-        Text(value)
-          .fontSize(15)
-          .fontColor($r('app.color.color_text_secondary'))
-      }
+      Text('所有记录仅保存在本机，应用不联网、不上传任何数据。导出备份、打开外部链接均由系统接管。')
+        .fontSize(12)
+        .fontColor($r('app.color.color_text_secondary'))
+        .lineHeight(18)
     }
+    .alignItems(HorizontalAlign.Start)
     .width('100%')
-    .height(ROW_HEIGHT)
-    .padding({ left: CARD_PADDING, right: CARD_PADDING })
+    .padding({ left: CARD_PADDING, right: CARD_PADDING, top: 12, bottom: 16 })
   }
 
   @Builder

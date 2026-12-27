@@ -13,11 +13,26 @@ import {
   daysSinceLast,
   monthCounts
 } from '../logic/StatsCalculator';
-import { CARD_PADDING, CARD_RADIUS, PAGE_BOTTOM_PADDING, PAGE_PADDING } from '../common/DesignTokens';
+import {
+  CARD_PADDING,
+  CARD_RADIUS,
+  PAGE_PADDING,
+  pageBottomPadding,
+  TITLE_BAR_HEIGHT
+} from '../common/DesignTokens';
 
 @Component
 export struct StatsPage {
   @Prop @Watch('onTick') refreshTick: number = 0;
+  /** 由首页传入的滚动容器：标题栏渐变模糊/滚动隐藏共用 */
+  scroller: Scroller = new Scroller();
+  /** 滚动帧回调：驱动底栏随滚动显隐 */
+  onScrollFrame: (yOffset: number) => void = () => {
+  };
+  /** 底部导航条高度（vp） */
+  @StorageLink('luleme_navi_indicator_height') naviIndicatorHeight: number = 0;
+  /** 状态栏高度（vp） */
+  @StorageLink('luleme_status_bar_height') statusBarHeight: number = 0;
 
   @State records: Record[] = [];
   @State monthTotal: number = 0;
@@ -66,7 +81,7 @@ export struct StatsPage {
 
   build() {
     Column() {
-      Scroll() {
+      Scroll(this.scroller) {
         Column({ space: 12 }) {
           this.rowCards()
           Row({ space: 10 }) {
@@ -94,7 +109,12 @@ export struct StatsPage {
           .backgroundColor($r('app.color.color_card'))
         }
         .width('100%')
-        .padding({ left: PAGE_PADDING, right: PAGE_PADDING, top: PAGE_PADDING, bottom: PAGE_BOTTOM_PADDING })
+        .padding({
+          left: PAGE_PADDING,
+          right: PAGE_PADDING,
+          top: PAGE_PADDING,
+          bottom: pageBottomPadding(this.naviIndicatorHeight)
+        })
       }
       .width('100%')
       .layoutWeight(1)
@@ -102,9 +122,14 @@ export struct StatsPage {
       .align(Alignment.Top)
       .scrollBar(BarState.Off)
       .edgeEffect(EdgeEffect.Spring)
+      .onScrollFrameBegin((offset: number, state: ScrollState) => {
+        this.onScrollFrame(offset);
+        return { offsetRemain: offset };
+      })
     }
     .width('100%')
     .height('100%')
+    .padding({ top: this.statusBarHeight + TITLE_BAR_HEIGHT })
     .backgroundColor($r('app.color.color_bg'))
   }
 
