@@ -8,6 +8,8 @@ import { WindowUtil } from '../common/WindowUtil';
 import { ReminderScheduler } from '../logic/ReminderScheduler';
 import { BusinessError } from '@kit.BasicServicesKit';
 
+import { fileIo } from '@kit.CoreFileKit';
+
 const DOMAIN = 0x0000;
 
 export default class EntryAbility extends UIAbility {
@@ -26,7 +28,27 @@ export default class EntryAbility extends UIAbility {
     AppStorage.setOrCreate(LOCK_UNLOCKED_KEY, false);
     RecordRepository.getInstance().init(this.context);
     this.settingsReady = this.initSettings();
+    this.receiveCard(want);
     hilog.info(DOMAIN, 'testTag', '%{public}s', 'Ability onCreate');
+  }
+
+  onNewWant(want: Want, launchParam: AbilityConstant.LaunchParam): void {
+    this.receiveCard(want);
+  }
+
+  // EntryAbility 也能由外部应用启动，不能只凭一个布尔参数写记录。
+  private receiveCard(want: Want): void {
+    const id = want.parameters?.['cardId'];
+    const ticket = want.parameters?.['ticket'];
+    if (typeof id !== 'string' || !/^[0-9]{1,24}$/.test(id) ||
+      typeof ticket !== 'string' || ticket.length !== 36) return;
+    try {
+      if (fileIo.readTextSync(this.context.filesDir + '/quick_' + id) === ticket) {
+        AppStorage.setOrCreate('quickRequested', Date.now());
+      }
+    } catch (err) {
+      // 已移除或未绑定的卡片仅打开应用。
+    }
   }
 
   onDestroy(): void {
@@ -51,6 +73,11 @@ export default class EntryAbility extends UIAbility {
     // 隐私模式：截屏 / 录屏 / 任务切换缩略图遮罩（默认开启，设置页可关）
     this.applyPrivacyMode();
 
+    this.loadIndex(windowStage);
+  }
+
+  private async loadIndex(windowStage: window.WindowStage): Promise<void> {
+    await this.settingsReady;
     windowStage.loadContent('pages/Index', (err) => {
       if (err.code) {
         hilog.error(DOMAIN, 'testTag', 'Failed to load the content. Cause: %{public}s', JSON.stringify(err));
@@ -112,6 +139,7 @@ export default class EntryAbility extends UIAbility {
   }
 
   onBackground(): void {
+    AppStorage.setOrCreate('quickRequested', 0);
     // Ability has back to background：要求下次回到前台时重新解锁
     AppStorage.setOrCreate(LOCK_UNLOCKED_KEY, false);
     hilog.info(DOMAIN, 'testTag', '%{public}s', 'Ability onBackground');

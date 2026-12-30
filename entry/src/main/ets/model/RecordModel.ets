@@ -14,6 +14,7 @@ export interface Record {
   mood: number;
   /** 备注，可为空字符串 */
   note: string;
+  site?: string;
 }
 
 /** 新增记录时 id 尚未分配 */
@@ -21,6 +22,7 @@ export interface NewRecord {
   timestamp: number;
   mood: number;
   note: string;
+  site?: string;
 }
 
 export interface MoodOption {
@@ -41,6 +43,7 @@ export const MOODS: MoodOption[] = [
 export const DEFAULT_MOOD: number = 2;
 
 export function moodEmoji(value: number): string {
+  if (value < 0) return '·';
   for (let i = 0; i < MOODS.length; i++) {
     if (MOODS[i].value === value) {
       return MOODS[i].emoji;
@@ -61,23 +64,23 @@ export function moodLabel(value: number): string {
 /** 校验 JSON.parse 得到的对象是否可安全转换为 Record（导入备份时使用） */
 export function parseRecord(raw: object): Record | null {
   const obj = raw as Record;
-  if (typeof obj.id !== 'number' || !Number.isFinite(obj.id)) {
+  if (obj.id !== undefined && (typeof obj.id !== 'number' || !Number.isFinite(obj.id))) {
     return null;
   }
   if (typeof obj.timestamp !== 'number' || !Number.isFinite(obj.timestamp)) {
     return null;
   }
-  if (typeof obj.mood !== 'number' || obj.mood < 0 || obj.mood > 4) {
+  if (typeof obj.mood !== 'number' || obj.mood < -1 || obj.mood > 4) {
     return null;
   }
   if (typeof obj.note !== 'string') {
     return null;
   }
   return {
-    id: obj.id,
+    id: obj.id ?? 0,
     timestamp: obj.timestamp,
     mood: obj.mood,
-    note: obj.note
+    note: obj.note, site: typeof obj.site === 'string' ? siteOrigin(obj.site) : ''
   };
 }
 
@@ -89,4 +92,9 @@ export function formatDateTime(ts: number): string {
   const hh = String(d.getHours()).padStart(2, '0');
   const mi = String(d.getMinutes()).padStart(2, '0');
   return `${mm}-${dd} ${hh}:${mi}`;
+}
+
+export function siteOrigin(raw: string): string {
+  const domain = raw.trim().split(/[?#]/)[0].split('/').slice(0,3).join('/').toLowerCase();
+  return /^https:\/\/[a-z0-9-]+(\.[a-z0-9-]+)+$/.test(domain) ? domain : '';
 }

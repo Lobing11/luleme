@@ -1,4 +1,5 @@
-import { Record } from '../model/RecordModel';
+import { common } from '@kit.AbilityKit';
+import { Record, siteOrigin } from '../model/RecordModel';
 import { moodEmoji, formatDateTime } from '../model/RecordModel';
 import { RecordRepository } from '../data/RecordRepository';
 import { SettingsStore } from '../data/SettingsStore';
@@ -6,6 +7,7 @@ import { CalendarHeatmap } from '../components/CalendarHeatmap';
 import { RecordEdit } from './RecordEdit';
 import { StatsPage } from './Stats';
 import { SettingsPage } from './Settings';
+import { YearBook } from './YearBook';
 import { LockPage } from './Lock';
 import { EmptyState } from '../components/EmptyState';
 import { StatTile } from '../components/StatTile';
@@ -174,15 +176,41 @@ struct Index {
     return MaterialUtil.getMaterialOptions<SheetOptions>(options) as SheetOptions;
   }
 
+  @StorageLink('quickRequested') @Watch('cardChanged') pendingCard: number = 0;
+  @StorageLink(LOCK_UNLOCKED_KEY) @Watch('cardChanged') cardUnlocked: boolean = false;
+
+  private cardChanged(): void {
+    if (this.pendingCard && this.cardUnlocked) {
+      setTimeout(() => { this.checkLock(); }, 0);
+    } else if (this.pendingCard) {
+      this.checkLock();
+    }
+  }
+
   private async checkLock(): Promise<void> {
     const enabled = await SettingsStore.getInstance().isLockEnabled();
-    if (!enabled) {
+    if (enabled && !this.cardUnlocked) {
+      if (!this.pathStack.getAllPathName().includes(ROUTE_LOCK)) {
+        this.pathStack.pushPathByName(ROUTE_LOCK, null, false);
+      }
       return;
     }
-    const unlocked = AppStorage.get<boolean>(LOCK_UNLOCKED_KEY) ?? false;
-    if (!unlocked) {
-      this.pathStack.pushPathByName(ROUTE_LOCK, null, false);
+    const requested = this.pendingCard;
+    if (!requested) return;
+    this.pendingCard = 0;
+    if (Date.now() - requested > 60000) {
+      this.getUIContext().getPromptAction().showToast({ message: '速记已超时，请重新记录' });
+      return;
     }
+    if (this.pathStack.getAllPathName().includes('YearBook')) {
+      this.pathStack.pop(false);
+    }
+    if (this.pathStack.size() > 0) {
+      this.getUIContext().getPromptAction().showToast({ message: '请先返回首页，当前内容已保留，未新增记录' });
+      return;
+    }
+    this.selectTab(0);
+    await this.quick();
   }
 
   /**
@@ -216,6 +244,12 @@ struct Index {
     try {
       const all = await RecordRepository.getInstance().getAll();
       this.records = all;
+      this.recent = '';
+      for (let i = 0; i < all.length; i++) {
+        const origin = siteOrigin(all[i].site ?? '');
+        if (origin.length > 0) { this.recent = origin; break; }
+      }
+      if (!all.some((r: Record) => r.site === this.armed)) this.armed = '';
       this.recomputeStats();
       // 数据变了才通知统计页重算；切换 Tab 本身不再触发任何数据读取
       this.statsTick++;
@@ -292,6 +326,53 @@ struct Index {
     this.sheetTitle = `${this.viewYear}年${this.viewMonth + 1}月${day}日`;
     this.sheetRecords = recordsOnDay(this.records, dayStart);
     this.showDaySheet = true;
+  }
+
+  @State quickId: number = -1;
+  @State recent: string = '';
+  @State armed: string = '';
+  private expiry: number = 0;
+  private busy: boolean = false;
+  private lastQuick: number = 0;
+
+  private async visit(raw: string): Promise<void> {
+    const origin = siteOrigin(raw);
+    if (!origin) return;
+    const ctx = this.getUIContext().getHostContext() as common.UIAbilityContext;
+    try {
+      await ctx.startAbility({action: 'ohos.want.action.viewData', uri: origin});
+      this.armed = origin;
+      this.expiry = Date.now() + 1800000;
+      setTimeout(() => { if (Date.now() >= this.expiry) this.armed = ''; }, 1800000);
+    } catch (err) {
+      this.getUIContext().getPromptAction().showToast({message: '无法打开浏览器'});
+    }
+  }
+
+  private async quick(): Promise<void> {
+    const t = Date.now();
+    if (this.busy || t - this.lastQuick < 2000) return;
+    this.busy = true;
+    try {
+      const id = await RecordRepository.getInstance().add(t, -1, '', this.expiry > t ? this.armed : '');
+      this.armed = '';
+      this.lastQuick = t;
+      this.quickId = id;
+      setTimeout(() => { if (this.quickId === id) this.quickId = -1; }, 5000);
+      await this.refresh();
+    } catch (err) {
+      this.getUIContext().getPromptAction().showToast({message: '保存失败，请重试'});
+    } finally { this.busy = false; }
+  }
+
+  private async undoQuick(): Promise<void> {
+    if (Date.now() - this.lastQuick < 600) return;
+    const id = this.quickId;
+    if (id < 0) return;
+    this.quickId = -1;
+    await RecordRepository.getInstance().remove(id);
+    this.lastQuick = 0;
+    await this.refresh();
   }
 
   private addRecord(): void {
@@ -376,7 +457,7 @@ struct Index {
     }
     this.undoVisible = false;
     this.undoRecord = null;
-    await RecordRepository.getInstance().add(record.timestamp, record.mood, record.note);
+    await RecordRepository.getInstance().add(record.timestamp, record.mood, record.note, record.site ?? '');
     await this.refresh();
     this.sheetRecords = recordsOnDay(this.records, this.sheetDateMs);
     this.getUIContext().getPromptAction().showToast({ message: '已恢复' });
@@ -386,6 +467,8 @@ struct Index {
   PageMap(name: string) {
     if (name === ROUTE_RECORD_EDIT) {
       RecordEdit()
+    } else if (name === 'YearBook') {
+      YearBook({ records: this.records, close: () => { this.pathStack.pop(); } })
     } else if (name === ROUTE_LOCK) {
       LockPage()
     }
@@ -527,6 +610,9 @@ struct Index {
       }
       .alignItems(HorizontalAlign.Start)
       .layoutWeight(1)
+      if (r.site) {
+        Button('回访').height(40).fontSize(14).onClick(() => { this.visit(r.site ?? ''); })
+      }
       Button('编辑')
         .fontSize(12)
         .height(36)
@@ -684,10 +770,23 @@ struct Index {
             // 上半部分可滚动：热力图 + 图例 + 迷你统计 + 空态
             Scroll(this.homeScroller) {
               Column({ space: CARD_GAP }) {
+                Stack({alignContent: Alignment.Start}) {
+                  Image($r('app.media.muse')).width('100%').height(158).objectFit(ImageFit.Cover).borderRadius(22)
+                  Column({space: 6}) {
+                    Text('今日记录').fontColor('#234636').fontSize(15)
+                    Text(this.todayTotal.toString()).fontFamily('serif').fontWeight(FontWeight.Medium).fontSize(34).fontColor('#234636')
+                  }.margin({left: 22})
+                }.width('100%')
+                if (this.recent.length > 0) {
+                  Button(this.armed ? '取消下次关联' : '打开上次网站 · 30 分钟内速记关联')
+                    .fontSize(14).height(48).width('100%').fontColor('#234636').backgroundColor('#E3ECE3')
+                    .onClick(() => { if (this.armed) this.armed = ''; else this.visit(this.recent); })
+                }
                 Column({ space: 8 }) {
                   Row() {
                     Text(this.monthLabel())
-                      .fontSize(16)
+                      .fontFamily('serif')
+                      .fontSize(19)
                       .fontWeight(FontWeight.Medium)
                       .fontColor($r('app.color.color_text_primary'))
                     Blank()
@@ -776,18 +875,14 @@ struct Index {
             })
 
             // 主操作常驻底部：不再依赖剩余高度，任何屏幕都能点到
-            Button('＋ 记一笔')
-              .width('100%')
-              .constraintSize({ minHeight: 50 })
-              .fontSize(17)
-              .fontColor($r('app.color.color_white'))
-              .attributeModifier(this.primaryButtonModifier())
-              .borderRadius(25)
-              .margin({ top: 8 })
-              .onClick(() => {
-                this.addRecord();
-              })
-              .accessibilityText('记一笔')
+            Row({space: 10}) {
+              Button('详细记录').layoutWeight(1).height(54).fontSize(16)
+                .backgroundColor('#E3ECE3').fontColor('#234636').onClick(() => {this.addRecord();})
+              Button(this.quickId >= 0 ? '已保存 · 撤销' : '＋ 一键记录')
+                .layoutWeight(1.4).height(54).fontSize(16).fontWeight(FontWeight.Medium)
+                .backgroundColor('#234636').fontColor('#FFF9ED')
+                .onClick(() => { if (this.quickId >= 0) this.undoQuick(); else this.quick(); })
+            }.width('100%').margin({top: 8})
           }
           .width('100%')
           .height('100%')
@@ -806,6 +901,7 @@ struct Index {
           Column() {
             StatsPage({
               refreshTick: this.statsTick,
+              openYear: () => { this.pathStack.pushPathByName('YearBook', null); },
               scroller: this.statsScroller,
               onScrollFrame: (yOffset: number) => {
                 this.handleTabBarAnimation(yOffset);

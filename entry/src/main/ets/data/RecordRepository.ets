@@ -51,6 +51,14 @@ export class RecordRepository {
   private async doInit(context: common.Context): Promise<void> {
     const store = await relationalStore.getRdbStore(context, STORE_CONFIG);
     await store.executeSql(CREATE_TABLE_SQL);
+    const info = await store.querySql('PRAGMA table_info(records)');
+    let hasSite = false;
+    try {
+      while (info.goToNextRow()) {
+        if (info.getString(info.getColumnIndex('name')) === 'site') hasSite = true;
+      }
+    } finally { info.close(); }
+    if (!hasSite) await store.executeSql("ALTER TABLE records ADD COLUMN site TEXT NOT NULL DEFAULT ''");
     this.store = store;
   }
 
@@ -96,11 +104,11 @@ export class RecordRepository {
   }
 
   /** 新增记录，返回新记录的 id */
-  async add(timestamp: number, mood: number, note: string): Promise<number> {
+  async add(timestamp: number, mood: number, note: string, site: string = ''): Promise<number> {
     const values: relationalStore.ValuesBucket = {
       'timestamp': timestamp,
       'mood': mood,
-      'note': note
+      'note': note, 'site': site
     };
     const id = await (await this.requireStore()).insert('records', values);
     this.notifyChanged();
@@ -108,11 +116,11 @@ export class RecordRepository {
   }
 
   /** 更新记录 */
-  async update(id: number, timestamp: number, mood: number, note: string): Promise<void> {
+  async update(id: number, timestamp: number, mood: number, note: string, site: string = ''): Promise<void> {
     const values: relationalStore.ValuesBucket = {
       'timestamp': timestamp,
       'mood': mood,
-      'note': note
+      'note': note, 'site': site
     };
     const predicates = new relationalStore.RdbPredicates('records');
     predicates.equalTo('id', id);
@@ -128,6 +136,27 @@ export class RecordRepository {
     this.notifyChanged();
   }
 
+  // One transaction keeps the original diary intact if a row cannot be written.
+  async replaceAll(records: Record[]): Promise<void> {
+    const db = await this.requireStore();
+    db.beginTransaction();
+    try {
+      await db.executeSql('DELETE FROM records');
+      for (let i = 0; i < records.length; i++) {
+        const r = records[i];
+        const values: relationalStore.ValuesBucket = {
+          'timestamp': r.timestamp, 'mood': r.mood, 'note': r.note, 'site': r.site ?? ''
+        };
+        await db.insert('records', values);
+      }
+      db.commit();
+    } catch (err) {
+      db.rollBack();
+      throw new Error('Import failed');
+    }
+    this.notifyChanged();
+  }
+
   /** 清空全部记录 */
   async clearAll(): Promise<void> {
     await (await this.requireStore()).executeSql('DELETE FROM records');
@@ -137,14 +166,14 @@ export class RecordRepository {
   /** 全部记录（按时间降序） */
   async getAll(): Promise<Record[]> {
     const resultSet = await (await this.requireStore()).querySql(
-      'SELECT id, timestamp, mood, note FROM records ORDER BY timestamp DESC');
+      'SELECT id, timestamp, mood, note, site FROM records ORDER BY timestamp DESC');
     return this.readResultSet(resultSet);
   }
 
   /** 按 id 查询单条记录 */
   async getById(id: number): Promise<Record | null> {
     const resultSet = await (await this.requireStore()).querySql(
-      'SELECT id, timestamp, mood, note FROM records WHERE id = ?', [id]);
+      'SELECT id, timestamp, mood, note, site FROM records WHERE id = ?', [id]);
     const list = this.readResultSet(resultSet);
     if (list.length === 0) {
       return null;
@@ -160,7 +189,8 @@ export class RecordRepository {
           id: resultSet.getLong(resultSet.getColumnIndex('id')),
           timestamp: resultSet.getLong(resultSet.getColumnIndex('timestamp')),
           mood: resultSet.getLong(resultSet.getColumnIndex('mood')),
-          note: resultSet.getString(resultSet.getColumnIndex('note'))
+          note: resultSet.getString(resultSet.getColumnIndex('note')),
+          site: resultSet.getString(resultSet.getColumnIndex('site'))
         };
         list.push(record);
       }

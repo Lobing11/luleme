@@ -452,8 +452,8 @@ export struct SettingsPage {
           valid.push(r);
         }
       }
-      if (valid.length === 0) {
-        this.getUIContext().getPromptAction().showToast({ message: '备份文件中没有有效记录' });
+      if (valid.length === 0 || valid.length !== payload.records.length) {
+        this.getUIContext().getPromptAction().showToast({ message: '存在无效记录，已取消导入' });
         return;
       }
       this.getUIContext().showAlertDialog({
@@ -480,9 +480,11 @@ export struct SettingsPage {
 
   private async doImport(records: Record[]): Promise<void> {
     const repo = RecordRepository.getInstance();
-    await repo.clearAll();
-    for (let i = 0; i < records.length; i++) {
-      await repo.add(records[i].timestamp, records[i].mood, records[i].note);
+    try {
+      await repo.replaceAll(records);
+    } catch (err) {
+      this.getUIContext().getPromptAction().showToast({message: '导入失败，请检查备份和存储空间'});
+      return;
     }
     this.getUIContext().getPromptAction().showToast({ message: `已导入 ${records.length} 条记录` });
   }
@@ -872,7 +874,7 @@ export struct SettingsPage {
 
           this.sectionTitle('数据')
           Column({ space: 0 }) {
-            this.actionRow('导出备份', '保存为 JSON 文件', () => {
+            this.actionRow('导出备份', '明文 JSON，包含关联网站域名', () => {
               this.exportBackup();
             })
             Divider()

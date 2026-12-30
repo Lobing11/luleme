@@ -462,7 +462,7 @@ export function moodDistribution(records: Record[], range: StatsRange): Distribu
     if (ts >= range.start && ts < endExclusive) {
       let mood = records[i].mood;
       if (mood < 0 || mood > 4) {
-        mood = 0;
+        continue;
       }
       counts[mood]++;
       total++;

@@ -1,3 +1,4 @@
+import { siteOrigin } from '../model/RecordModel';
 /**
  * 鹿了么 - 记录新增 / 编辑页
  *
@@ -29,6 +30,7 @@ export struct RecordEdit {
   @State recordId: number = 0;
   @State dateMs: number = Date.now();
   @State mood: number = DEFAULT_MOOD;
+  @State site: string = '';
   @State note: string = '';
   @State saving: boolean = false;
   /** 全局材质档位（与首页/设置页实时同步） */
@@ -81,6 +83,7 @@ export struct RecordEdit {
         this.dateMs = record.timestamp;
         this.mood = record.mood;
         this.note = record.note;
+        this.site = record.site ?? '';
         return;
       }
     }
@@ -101,14 +104,18 @@ export struct RecordEdit {
     if (this.saving) {
       return;
     }
+    if (this.site.trim() && !siteOrigin(this.site)) {
+      this.getUIContext().getPromptAction().showToast({message: '请填写有效的 HTTPS 网址'});
+      return;
+    }
     this.saving = true;
     try {
       const repo = RecordRepository.getInstance();
       if (this.editing) {
-        await repo.update(this.recordId, this.dateMs, this.mood, this.note);
+        await repo.update(this.recordId, this.dateMs, this.mood, this.note, siteOrigin(this.site));
         this.getUIContext().getPromptAction().showToast({ message: '已保存修改' });
       } else {
-        await repo.add(this.dateMs, this.mood, this.note);
+        await repo.add(this.dateMs, this.mood, this.note, siteOrigin(this.site));
         this.getUIContext().getPromptAction().showToast({ message: '已记录' });
       }
       this.queryNavigationInfo()?.pathStack.pop();
@@ -215,6 +222,11 @@ export struct RecordEdit {
           .borderRadius(CARD_RADIUS)
           .backgroundColor($r('app.color.color_card'))
 
+          Column({ space: 8 }) {
+            Text('关联网站 · 仅保存 HTTPS 域名').fontSize(14).width('100%')
+            TextInput({text: this.site, placeholder: 'https://example.com'})
+              .onChange((text: string) => { this.site = text; })
+          }.padding(PAGE_PADDING).backgroundColor($r('app.color.color_card')).borderRadius(CARD_RADIUS)
           // 备注
           Column({ space: 10 }) {
             Text('备注')

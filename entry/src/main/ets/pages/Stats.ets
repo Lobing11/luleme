@@ -1,3 +1,4 @@
+import { timeReport } from '../logic/TimeReport';
 import { Record } from '../model/RecordModel';
 import { RecordRepository } from '../data/RecordRepository';
 import { SettingsStore } from '../data/SettingsStore';
@@ -18,6 +19,7 @@ import {
   sanitizeRangePreset,
   resolveRange,
   countRangeDays,
+  filterRecordsInRange,
   computeRangeStats,
   previousRangeOf,
   compareRangeStats,
@@ -66,6 +68,7 @@ function formatDailyAvg(v: number): string {
 
 @Component
 export struct StatsPage {
+  openYear: () => void = () => {};
   @Prop @Watch('onTick') refreshTick: number = 0;
   /** 由首页传入的滚动容器：标题栏渐变模糊/滚动隐藏共用 */
   scroller: Scroller = new Scroller();
@@ -114,6 +117,7 @@ export struct StatsPage {
   @State draftPreset: string = RANGE_PRESET_ALL;
   @State draftStartMs: number = 0;
   @State draftEndMs: number = 0;
+  @State moments: string[] = [];
   private allRecords: Record[] = [];
 
   aboutToAppear(): void {
@@ -151,6 +155,7 @@ export struct StatsPage {
     this.rangeStart = range.start;
     this.rangeEnd = range.end;
     const stats = computeRangeStats(all, range);
+    this.moments = timeReport(filterRecordsInRange(all,range));
     this.rangeCount = stats.count;
     this.activeDays = stats.activeDays;
     this.rangeDayCount = stats.dayCount;
@@ -786,6 +791,13 @@ export struct StatsPage {
     Column() {
       Scroll(this.scroller) {
         Column({ space: 12 }) {
+          Stack({ alignContent: Alignment.Start }) {
+            Image($r('app.media.starlake')).width('100%').height(96).objectFit(ImageFit.Cover)
+            Column({ space: 6 }) {
+              Text('鹿过的时光   ›').fontColor('#FFF4D9').fontSize(22).fontWeight(FontWeight.Bold)
+              Text('年度报告   /   十一章林间日记').fontColor('#E8E8DB').fontSize(13)
+            }.alignItems(HorizontalAlign.Start).padding(20).backgroundColor('#66152533').width('100%')
+          }.width('100%').height(96).borderRadius(22).clip(true).onClick(() => { this.openYear(); })
           this.rangeCard()
 
           Row({ space: 10 }) {
@@ -802,6 +814,15 @@ export struct StatsPage {
           }
           .width('100%')
 
+          Column({space: 14}) {
+            Stack({alignContent:Alignment.Start}) {
+              Image($r('app.media.starlake')).width('100%').height(118).objectFit(ImageFit.Cover).borderRadius(18)
+              Text('时间印记').fontSize(22).fontFamily('serif').fontColor('#FFF9ED').padding(18)
+            }.width('100%')
+            ForEach(this.moments, (item: string) => {
+              Text(item).fontSize(15).lineHeight(23).width('100%').fontColor($r('app.color.color_text_primary'))
+            })
+          }.width('100%').padding(CARD_PADDING).borderRadius(CARD_RADIUS).backgroundColor($r('app.color.color_card'))
           this.globalSummary()
 
           if (this.rangePreset !== RANGE_PRESET_ALL) {
