@@ -1,16 +1,15 @@
 <p align="center">
-  <a href="https://github.com/Lsj0190/luleme/releases/download/v1.6.0/luleme-HarmonyOS-1.6.0-API24-unsigned.hap"><strong>⬇ 下载 HarmonyOS 1.6.0 · HAP</strong></a>
-  &nbsp; · &nbsp; <a href="https://github.com/Lsj0190/luleme/releases/tag/v1.6.0">版本说明与校验值</a>
-  &nbsp; · &nbsp; <a href="https://github.com/Lsj0190/luleme_Android">Android 版</a>
+  <a href="https://github.com/Lobing11/luleme-HarmonyOS/releases/download/v1.5.0/luleme-v1.5.0-release-unsigned.hap"><strong>下载 HarmonyOS 1.5.0 · HAP</strong></a>
+  &nbsp; · &nbsp; <a href="https://github.com/Lobing11/luleme-HarmonyOS/releases/tag/v1.5.0">版本说明与校验值</a>
 </p>
-<p align="center"><sub>API 24 兼容构建 · 未签名，需自行签名后安装</sub></p>
+<p align="center"><sub>API 26 · 未签名，需自行签名后安装</sub></p>
 
 <h1 align="center">鹿了么 · 林间手记</h1>
 <p align="center">一款记录自慰次数与心情的本地日记。无需账号，离线可用。</p>
 
 ![首页插画 · 晨雾湖岸](entry/src/main/resources/base/media/muse.webp)
 
-> **安装前请留意**　顶部的 HAP 是未签名预发布包，不能直接点开安装。请使用自己的签名在设备上部署。API 24 兼容构建已通过，尚未完成真机验证。
+> **安装前请留意**　顶部的 HAP 是未签名预发布包，不能直接点开安装。请使用自己的签名在设备上部署。验证范围见 [v1.5.0 版本说明](docs/版本更新说明-v1.5.0.md)。
 
 ## 从桌面记一笔
 
@@ -46,7 +45,7 @@
 
 ## 鸿蒙界面截图
 
-下图来自上游旧版，展示月历、统计和设置的操作入口。1.6 版首页和年报采用上方的晨雾与星夜插画。
+下图来自旧版，展示月历、统计和设置的操作入口。1.5 版首页和年报采用上方的晨雾与星夜插画。
 
 <p align="center">
   <a href="docs/screenshots/after-calendar.png"><img src="docs/screenshots/after-calendar.png" width="31%" alt="月历"></a>
@@ -68,14 +67,25 @@
 <details>
 <summary><strong>开发、签名与测试</strong></summary>
 
-- 主工程使用 ArkTS 和 ArkUI，保留 API 26 配置。在 DevEco Studio 中打开仓库，配置自己的调试签名后部署。
-- 要复现本次的 API 24 兼容包，请在**单独的构建副本**中将 `build-profile.json5` 的两处 `26.0.0` 改成 `6.1.1(24)`，运行 `python tools/compat24.py`，然后构建 HAP。脚本会把 API 26 专属材质替换成普通颜色与模糊效果。
-- 使用 Node.js 24 或更新版本运行 `node tools/report.test.mjs`，验证年报统计与网站来源处理。
+- 主工程使用 ArkTS 和 ArkUI，`compatibleSdkVersion` 与 `targetSdkVersion` 统一为 API 26（HarmonyOS 26.0.0）。在 DevEco Studio 中打开仓库，配置自己的调试签名后部署。
+- 使用 Node.js 24 或更新版本运行 `node tools/report.test.mjs`，验证年报统计与网站来源处理；完整逻辑单测位于 `entry/src/test/LocalUnit.test.ets`。
 
-[桌面卡片](entry/src/main/ets/widget/QuickCard.ets) · [年报页面](entry/src/main/ets/pages/YearBook.ets) · [上游更新记录](docs/history.md) · [贡献指南](CONTRIBUTING.md)
+[桌面卡片](entry/src/main/ets/widget/QuickCard.ets) · [年报页面](entry/src/main/ets/pages/YearBook.ets) · [历史版本记录](docs/history.md) · [贡献指南](CONTRIBUTING.md)
 
 </details>
 
+## 更新记录
+
+### v1.5.0（2026-12-31）
+
+- 新增桌面速记服务卡片、十一章年度报告与年度纪念图 PNG 导出
+- 新增关联网站来源、系统浏览器回访与 30 分钟内速记关联（进程被回收后可恢复待关联状态）
+- 数据层新增 `site` 字段与幂等迁移，备份导入改为事务替换并校验记录与版本
+- 修复空备份无法导入、非整数心情与异常备份条目校验不严的问题，补充本地单测
+- 版本号 1.4.0 → 1.5.0；统一 API 26 构建，移除 API 24 兼容脚本与外部 Fork 下载入口
+
+详细说明见 [`docs/版本更新说明-v1.5.0.md`](docs/版本更新说明-v1.5.0.md)。更早版本见 [`docs/history.md`](docs/history.md)。
+
 ---
 
-基于 [Lobing11/luleme](https://github.com/Lobing11/luleme) 维护。晨雾湖岸与星夜湖畔插画由 [Muse](https://muse.ai/) 辅助创作。代码采用 [MIT 许可](LICENSE)。
+基于 [Lobing11/luleme-HarmonyOS](https://github.com/Lobing11/luleme-HarmonyOS) 维护。1.5.0 的桌面卡片、年度报告、纪念图与网站来源基础实现来自贡献者 Lsj0190 的 PR #5。晨雾湖岸与星夜湖畔插画由 [Muse](https://muse.ai/) 辅助创作。代码采用 [MIT 许可](LICENSE)。
