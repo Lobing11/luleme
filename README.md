@@ -88,4 +88,4 @@
 
 ---
 
-基于 [Lobing11/luleme-HarmonyOS](https://github.com/Lobing11/luleme-HarmonyOS) 维护。1.5.0 的桌面卡片、年度报告、纪念图与网站来源基础实现来自贡献者 Lsj0190 的 PR #5。晨雾湖岸与星夜湖畔插画由 [Muse](https://muse.ai/) 辅助创作。代码采用 [MIT 许可](LICENSE)。
+1.5.0 的桌面卡片、年度报告、纪念图与网站来源基础实现来自贡献者 [Lsj0190](https://github.com/Lsj0190) 的 PR #5。晨雾湖岸与星夜湖畔插画由 [Muse](https://muse.ai/) 辅助创作。代码采用 [MIT 许可](LICENSE)。
