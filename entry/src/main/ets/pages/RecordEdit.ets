@@ -98,6 +98,7 @@ export struct RecordEdit {
     }
     this.mood = DEFAULT_MOOD;
     this.note = '';
+    this.site = '';
   }
 
   private async save(): Promise<void> {

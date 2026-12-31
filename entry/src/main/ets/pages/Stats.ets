@@ -794,9 +794,9 @@ export struct StatsPage {
           Stack({ alignContent: Alignment.Start }) {
             Image($r('app.media.starlake')).width('100%').height(96).objectFit(ImageFit.Cover)
             Column({ space: 6 }) {
-              Text('鹿过的时光   ›').fontColor('#FFF4D9').fontSize(22).fontWeight(FontWeight.Bold)
-              Text('年度报告   /   十一章林间日记').fontColor('#E8E8DB').fontSize(13)
-            }.alignItems(HorizontalAlign.Start).padding(20).backgroundColor('#66152533').width('100%')
+              Text('鹿过的时光   ›').fontColor($r('app.color.color_banner_title')).fontSize(22).fontWeight(FontWeight.Bold)
+              Text('年度报告   /   十一章林间日记').fontColor($r('app.color.color_banner_subtitle')).fontSize(13)
+            }.alignItems(HorizontalAlign.Start).padding(20).backgroundColor($r('app.color.color_banner_overlay')).width('100%')
           }.width('100%').height(96).borderRadius(22).clip(true).onClick(() => { this.openYear(); })
           this.rangeCard()
 
@@ -817,7 +817,7 @@ export struct StatsPage {
           Column({space: 14}) {
             Stack({alignContent:Alignment.Start}) {
               Image($r('app.media.starlake')).width('100%').height(118).objectFit(ImageFit.Cover).borderRadius(18)
-              Text('时间印记').fontSize(22).fontFamily('serif').fontColor('#FFF9ED').padding(18)
+              Text('时间印记').fontSize(22).fontFamily('serif').fontColor($r('app.color.color_on_image_text')).padding(18)
             }.width('100%')
             ForEach(this.moments, (item: string) => {
               Text(item).fontSize(15).lineHeight(23).width('100%').fontColor($r('app.color.color_text_primary'))

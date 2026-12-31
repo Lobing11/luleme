@@ -71,6 +71,158 @@
     {
       "name": "color_press",
       "value": "#14FF5E7E"
+    },
+    {
+      "name": "color_hero_text",
+      "value": "#234636"
+    },
+    {
+      "name": "color_quick_soft",
+      "value": "#E3ECE3"
+    },
+    {
+      "name": "color_quick_soft_text",
+      "value": "#234636"
+    },
+    {
+      "name": "color_quick_primary",
+      "value": "#234636"
+    },
+    {
+      "name": "color_quick_primary_text",
+      "value": "#FFF9ED"
+    },
+    {
+      "name": "color_banner_title",
+      "value": "#FFF4D9"
+    },
+    {
+      "name": "color_banner_subtitle",
+      "value": "#E8E8DB"
+    },
+    {
+      "name": "color_banner_overlay",
+      "value": "#66152533"
+    },
+    {
+      "name": "color_on_image_text",
+      "value": "#FFF9ED"
+    },
+    {
+      "name": "color_yb_bar_highlight",
+      "value": "#FFD899"
+    },
+    {
+      "name": "color_yb_bar",
+      "value": "#88BDB1"
+    },
+    {
+      "name": "color_yb_axis",
+      "value": "#EEEBDD"
+    },
+    {
+      "name": "color_yb_caption",
+      "value": "#FAD69E"
+    },
+    {
+      "name": "color_yb_title",
+      "value": "#FFF6E3"
+    },
+    {
+      "name": "color_yb_body",
+      "value": "#F1EAD8"
+    },
+    {
+      "name": "color_yb_overlay_soft",
+      "value": "#33122531"
+    },
+    {
+      "name": "color_yb_button_bg",
+      "value": "#F5D59F"
+    },
+    {
+      "name": "color_yb_button_text",
+      "value": "#183039"
+    },
+    {
+      "name": "color_yb_chapter",
+      "value": "#FFD89D"
+    },
+    {
+      "name": "color_yb_heading",
+      "value": "#FFF5E2"
+    },
+    {
+      "name": "color_yb_text",
+      "value": "#F5F1E5"
+    },
+    {
+      "name": "color_yb_dark_text",
+      "value": "#153239"
+    },
+    {
+      "name": "color_yb_year_text",
+      "value": "#FFF5DC"
+    },
+    {
+      "name": "color_yb_year_active_bg",
+      "value": "#F8DBAC"
+    },
+    {
+      "name": "color_yb_year_bg",
+      "value": "#44395D63"
+    },
+    {
+      "name": "color_yb_close_text",
+      "value": "#FFFAED"
+    },
+    {
+      "name": "color_yb_close_bg",
+      "value": "#55345B60"
+    },
+    {
+      "name": "color_yb_progress",
+      "value": "#FAD39D"
+    },
+    {
+      "name": "color_yb_progress_bg",
+      "value": "#445E797E"
+    },
+    {
+      "name": "color_yb_prev_bg",
+      "value": "#CF20434A"
+    },
+    {
+      "name": "color_yb_counter",
+      "value": "#FFF7E6"
+    },
+    {
+      "name": "color_yb_next_bg",
+      "value": "#FFDFAB"
+    },
+    {
+      "name": "color_yb_bg_deep",
+      "value": "#CE102632"
+    },
+    {
+      "name": "color_yb_bg_overlay",
+      "value": "#66102632"
+    },
+    {
+      "name": "color_yb_bg",
+      "value": "#102632"
+    },
+    {
+      "name": "color_card_text",
+      "value": "#FFFAEA"
+    },
+    {
+      "name": "color_card_action_bg",
+      "value": "#EF204A40"
+    },
+    {
+      "name": "color_card_bg",
+      "value": "#E8EAD9"
     }
   ]
 }

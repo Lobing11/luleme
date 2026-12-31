@@ -12,7 +12,7 @@ import { LockPage } from './Lock';
 import { EmptyState } from '../components/EmptyState';
 import { StatTile } from '../components/StatTile';
 import { NavIconButton } from '../components/NavIconButton';
-import { CommonModifier, LengthMetrics } from '@kit.ArkUI';
+import { LengthMetrics } from '@kit.ArkUI';
 import {
   HdsAnimationMode,
   HdsNavigation,
@@ -25,12 +25,14 @@ import {
   ScrollEffectType
 } from '@kit.UIDesignKit';
 import { buildSystemMaterialParams, sanitizeMaterialLevel } from '../common/MaterialConfig';
-import { CustomImmersiveStyle, MaterialUtil } from '../common/MaterialUtil';
+import { MaterialUtil } from '../common/MaterialUtil';
 import {
   ROUTE_RECORD_EDIT,
   ROUTE_LOCK,
+  ROUTE_YEARBOOK,
   RecordEditParam,
   LOCK_UNLOCKED_KEY,
+  QUICK_REQUESTED_KEY,
   HEAT_COLORS
 } from '../common/Constants';
 import {
@@ -112,6 +114,7 @@ struct Index {
     this.viewMonth = now.getMonth();
     RecordRepository.getInstance().subscribe(this.onRecordsChanged);
     this.refresh();
+    this.restoreVisitArmed();
   }
 
   aboutToDisappear(): void {
@@ -153,18 +156,6 @@ struct Index {
     }
   }
 
-  /** 品牌主按钮材质：ULTRA_THIN + 主色着色；不支持 UI Material 时回退为主色背景 */
-  private primaryButtonModifier(): CommonModifier {
-    return MaterialUtil.getMaterialModifier({
-      modifier: new CommonModifier(),
-      style: CustomImmersiveStyle.ULTRA_THIN,
-      // 主按钮保持品牌实色（对照示例按钮用法：canUseUIMaterial=false，走背景色回退）
-      canUseUIMaterial: false,
-      backgroundColor: $r('app.color.color_primary'),
-      materialColor: $r('app.color.color_primary')
-    });
-  }
-
   /** 日详情底部弹层：THICK UI Material；不支持时回退卡片底色 */
   private daySheetOptions(): SheetOptions {
     const options: SheetOptions = {
@@ -176,7 +167,7 @@ struct Index {
     return MaterialUtil.getMaterialOptions<SheetOptions>(options) as SheetOptions;
   }
 
-  @StorageLink('quickRequested') @Watch('cardChanged') pendingCard: number = 0;
+  @StorageLink(QUICK_REQUESTED_KEY) @Watch('cardChanged') pendingCard: number = 0;
   @StorageLink(LOCK_UNLOCKED_KEY) @Watch('cardChanged') cardUnlocked: boolean = false;
 
   private cardChanged(): void {
@@ -202,7 +193,7 @@ struct Index {
       this.getUIContext().getPromptAction().showToast({ message: '速记已超时，请重新记录' });
       return;
     }
-    if (this.pathStack.getAllPathName().includes('YearBook')) {
+    if (this.pathStack.getAllPathName().includes(ROUTE_YEARBOOK)) {
       this.pathStack.pop(false);
     }
     if (this.pathStack.size() > 0) {
@@ -249,7 +240,12 @@ struct Index {
         const origin = siteOrigin(all[i].site ?? '');
         if (origin.length > 0) { this.recent = origin; break; }
       }
-      if (!all.some((r: Record) => r.site === this.armed)) this.armed = '';
+      if (this.armed.length > 0 && !all.some((r: Record) => r.site === this.armed)) {
+        this.clearVisitArmedState();
+      }
+      if (this.showDaySheet) {
+        this.sheetRecords = recordsOnDay(this.records, this.sheetDateMs);
+      }
       this.recomputeStats();
       // 数据变了才通知统计页重算；切换 Tab 本身不再触发任何数据读取
       this.statsTick++;
@@ -332,8 +328,69 @@ struct Index {
   @State recent: string = '';
   @State armed: string = '';
   private expiry: number = 0;
+  private armTimer: number = -1;
   private busy: boolean = false;
   private lastQuick: number = 0;
+
+  private persistVisitArmed(site: string, expiry: number): void {
+    SettingsStore.getInstance().setVisitArmed(site, expiry).catch((err: Error) => {
+      console.error(`[Index] persistVisitArmed failed: ${err.message}`);
+    });
+  }
+
+  private clearVisitArmedState(): void {
+    this.armed = '';
+    this.expiry = 0;
+    if (this.armTimer >= 0) {
+      clearTimeout(this.armTimer);
+      this.armTimer = -1;
+    }
+    SettingsStore.getInstance().clearVisitArmed().catch((err: Error) => {
+      console.error(`[Index] clearVisitArmed failed: ${err.message}`);
+    });
+  }
+
+  private scheduleArmExpiry(): void {
+    if (this.armTimer >= 0) {
+      clearTimeout(this.armTimer);
+      this.armTimer = -1;
+    }
+    const delay: number = this.expiry - Date.now();
+    if (delay <= 0) {
+      this.clearVisitArmedState();
+      return;
+    }
+    this.armTimer = setTimeout(() => {
+      this.armTimer = -1;
+      if (this.expiry > 0 && Date.now() >= this.expiry) {
+        this.clearVisitArmedState();
+      }
+    }, delay);
+  }
+
+  /** 进程被回收后恢复尚未过期的回访待关联域名（仅恢复规范化后的 HTTPS 域名） */
+  private async restoreVisitArmed(): Promise<void> {
+    try {
+      const store = SettingsStore.getInstance();
+      const site = await store.getVisitArmedSite();
+      const expiry = await store.getVisitArmedExpiry();
+      const origin = siteOrigin(site);
+      if (origin.length === 0 || expiry <= Date.now()) {
+        if (site.length > 0 || expiry > 0) {
+          await store.clearVisitArmed();
+        }
+        return;
+      }
+      if (this.armed.length === 0) {
+        this.armed = origin;
+        this.expiry = expiry;
+        this.scheduleArmExpiry();
+      }
+    } catch (err) {
+      const e = err as Error;
+      console.error(`[Index] restoreVisitArmed failed: ${e.message}`);
+    }
+  }
 
   private async visit(raw: string): Promise<void> {
     const origin = siteOrigin(raw);
@@ -343,7 +400,8 @@ struct Index {
       await ctx.startAbility({action: 'ohos.want.action.viewData', uri: origin});
       this.armed = origin;
       this.expiry = Date.now() + 1800000;
-      setTimeout(() => { if (Date.now() >= this.expiry) this.armed = ''; }, 1800000);
+      this.persistVisitArmed(origin, this.expiry);
+      this.scheduleArmExpiry();
     } catch (err) {
       this.getUIContext().getPromptAction().showToast({message: '无法打开浏览器'});
     }
@@ -354,8 +412,11 @@ struct Index {
     if (this.busy || t - this.lastQuick < 2000) return;
     this.busy = true;
     try {
-      const id = await RecordRepository.getInstance().add(t, -1, '', this.expiry > t ? this.armed : '');
-      this.armed = '';
+      const site: string = this.expiry > t ? this.armed : '';
+      const id = await RecordRepository.getInstance().add(t, -1, '', site);
+      if (this.armed.length > 0 || this.expiry > 0) {
+        this.clearVisitArmedState();
+      }
       this.lastQuick = t;
       this.quickId = id;
       setTimeout(() => { if (this.quickId === id) this.quickId = -1; }, 5000);
@@ -467,7 +528,7 @@ struct Index {
   PageMap(name: string) {
     if (name === ROUTE_RECORD_EDIT) {
       RecordEdit()
-    } else if (name === 'YearBook') {
+    } else if (name === ROUTE_YEARBOOK) {
       YearBook({ records: this.records, close: () => { this.pathStack.pop(); } })
     } else if (name === ROUTE_LOCK) {
       LockPage()
@@ -773,14 +834,14 @@ struct Index {
                 Stack({alignContent: Alignment.Start}) {
                   Image($r('app.media.muse')).width('100%').height(158).objectFit(ImageFit.Cover).borderRadius(22)
                   Column({space: 6}) {
-                    Text('今日记录').fontColor('#234636').fontSize(15)
-                    Text(this.todayTotal.toString()).fontFamily('serif').fontWeight(FontWeight.Medium).fontSize(34).fontColor('#234636')
+                    Text('今日记录').fontColor($r('app.color.color_hero_text')).fontSize(15)
+                    Text(this.todayTotal.toString()).fontFamily('serif').fontWeight(FontWeight.Medium).fontSize(34).fontColor($r('app.color.color_hero_text'))
                   }.margin({left: 22})
                 }.width('100%')
                 if (this.recent.length > 0) {
                   Button(this.armed ? '取消下次关联' : '打开上次网站 · 30 分钟内速记关联')
-                    .fontSize(14).height(48).width('100%').fontColor('#234636').backgroundColor('#E3ECE3')
-                    .onClick(() => { if (this.armed) this.armed = ''; else this.visit(this.recent); })
+                    .fontSize(14).height(48).width('100%').fontColor($r('app.color.color_quick_soft_text')).backgroundColor($r('app.color.color_quick_soft'))
+                    .onClick(() => { if (this.armed) this.clearVisitArmedState(); else this.visit(this.recent); })
                 }
                 Column({ space: 8 }) {
                   Row() {
@@ -877,10 +938,10 @@ struct Index {
             // 主操作常驻底部：不再依赖剩余高度，任何屏幕都能点到
             Row({space: 10}) {
               Button('详细记录').layoutWeight(1).height(54).fontSize(16)
-                .backgroundColor('#E3ECE3').fontColor('#234636').onClick(() => {this.addRecord();})
+                .backgroundColor($r('app.color.color_quick_soft')).fontColor($r('app.color.color_quick_soft_text')).onClick(() => {this.addRecord();})
               Button(this.quickId >= 0 ? '已保存 · 撤销' : '＋ 一键记录')
                 .layoutWeight(1.4).height(54).fontSize(16).fontWeight(FontWeight.Medium)
-                .backgroundColor('#234636').fontColor('#FFF9ED')
+                .backgroundColor($r('app.color.color_quick_primary')).fontColor($r('app.color.color_quick_primary_text'))
                 .onClick(() => { if (this.quickId >= 0) this.undoQuick(); else this.quick(); })
             }.width('100%').margin({top: 8})
           }
@@ -901,7 +962,7 @@ struct Index {
           Column() {
             StatsPage({
               refreshTick: this.statsTick,
-              openYear: () => { this.pathStack.pushPathByName('YearBook', null); },
+              openYear: () => { this.pathStack.pushPathByName(ROUTE_YEARBOOK, null); },
               scroller: this.statsScroller,
               onScrollFrame: (yOffset: number) => {
                 this.handleTabBarAnimation(yOffset);

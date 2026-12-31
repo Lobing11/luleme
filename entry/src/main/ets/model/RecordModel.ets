@@ -10,7 +10,7 @@ export interface Record {
   id: number;
   /** 记录时间（epoch 毫秒） */
   timestamp: number;
-  /** 心情档位 0-4，见 MOODS */
+  /** 心情档位 0-4，见 MOODS；-1 表示速记未填写 */
   mood: number;
   /** 备注，可为空字符串 */
   note: string;
@@ -62,7 +62,10 @@ export function moodLabel(value: number): string {
 }
 
 /** 校验 JSON.parse 得到的对象是否可安全转换为 Record（导入备份时使用） */
-export function parseRecord(raw: object): Record | null {
+export function parseRecord(raw: object | null): Record | null {
+  if (raw === null || typeof raw !== 'object') {
+    return null;
+  }
   const obj = raw as Record;
   if (obj.id !== undefined && (typeof obj.id !== 'number' || !Number.isFinite(obj.id))) {
     return null;
@@ -70,7 +73,8 @@ export function parseRecord(raw: object): Record | null {
   if (typeof obj.timestamp !== 'number' || !Number.isFinite(obj.timestamp)) {
     return null;
   }
-  if (typeof obj.mood !== 'number' || obj.mood < -1 || obj.mood > 4) {
+  // 速记允许 mood=-1（未填写）；其余必须是 -1..4 的整数，避免小数落入统计分桶产生脏计数
+  if (typeof obj.mood !== 'number' || !Number.isInteger(obj.mood) || obj.mood < -1 || obj.mood > 4) {
     return null;
   }
   if (typeof obj.note !== 'string') {

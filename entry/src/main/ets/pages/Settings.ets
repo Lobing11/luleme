@@ -441,7 +441,7 @@ export struct SettingsPage {
       }
       const payload = JSON.parse(text) as BackupPayload;
       if (payload === null || payload === undefined ||
-        typeof payload.version !== 'number' || !Array.isArray(payload.records)) {
+        payload.version !== 1 || !Array.isArray(payload.records)) {
         this.getUIContext().getPromptAction().showToast({ message: '备份文件格式不正确' });
         return;
       }
@@ -452,13 +452,16 @@ export struct SettingsPage {
           valid.push(r);
         }
       }
-      if (valid.length === 0 || valid.length !== payload.records.length) {
+      if (valid.length !== payload.records.length) {
         this.getUIContext().getPromptAction().showToast({ message: '存在无效记录，已取消导入' });
         return;
       }
+      const emptyBackup: boolean = valid.length === 0;
       this.getUIContext().showAlertDialog({
         title: '导入备份',
-        message: `将导入 ${valid.length} 条记录，并替换当前全部数据。是否继续？`,
+        message: emptyBackup
+          ? '备份中没有记录，导入后将清空当前全部数据。是否继续？'
+          : `将导入 ${valid.length} 条记录，并替换当前全部数据。是否继续？`,
         primaryButton: {
           value: '取消',
           action: () => {
@@ -486,7 +489,10 @@ export struct SettingsPage {
       this.getUIContext().getPromptAction().showToast({message: '导入失败，请检查备份和存储空间'});
       return;
     }
-    this.getUIContext().getPromptAction().showToast({ message: `已导入 ${records.length} 条记录` });
+    const message: string = records.length === 0
+      ? '已导入 0 条记录，当前记录已清空'
+      : `已导入 ${records.length} 条记录`;
+    this.getUIContext().getPromptAction().showToast({ message });
   }
 
   private clearAll(): void {

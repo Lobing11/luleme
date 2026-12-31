@@ -3,7 +3,7 @@ import { hilog } from '@kit.PerformanceAnalysisKit';
 import { window } from '@kit.ArkUI';
 import { RecordRepository } from '../data/RecordRepository';
 import { SettingsStore } from '../data/SettingsStore';
-import { LOCK_UNLOCKED_KEY } from '../common/Constants';
+import { LOCK_UNLOCKED_KEY, QUICK_REQUESTED_KEY } from '../common/Constants';
 import { WindowUtil } from '../common/WindowUtil';
 import { ReminderScheduler } from '../logic/ReminderScheduler';
 import { BusinessError } from '@kit.BasicServicesKit';
@@ -26,7 +26,9 @@ export default class EntryAbility extends UIAbility {
     }
     // 初始化本地数据层（幂等）
     AppStorage.setOrCreate(LOCK_UNLOCKED_KEY, false);
-    RecordRepository.getInstance().init(this.context);
+    RecordRepository.getInstance().init(this.context).catch((err: Error) => {
+      hilog.error(DOMAIN, 'luleme', 'Failed to init record repository. Cause: %{public}s', err.message);
+    });
     this.settingsReady = this.initSettings();
     this.receiveCard(want);
     hilog.info(DOMAIN, 'testTag', '%{public}s', 'Ability onCreate');
@@ -44,7 +46,7 @@ export default class EntryAbility extends UIAbility {
       typeof ticket !== 'string' || ticket.length !== 36) return;
     try {
       if (fileIo.readTextSync(this.context.filesDir + '/quick_' + id) === ticket) {
-        AppStorage.setOrCreate('quickRequested', Date.now());
+        AppStorage.setOrCreate(QUICK_REQUESTED_KEY, Date.now());
       }
     } catch (err) {
       // 已移除或未绑定的卡片仅打开应用。
@@ -139,7 +141,7 @@ export default class EntryAbility extends UIAbility {
   }
 
   onBackground(): void {
-    AppStorage.setOrCreate('quickRequested', 0);
+    AppStorage.setOrCreate(QUICK_REQUESTED_KEY, 0);
     // Ability has back to background：要求下次回到前台时重新解锁
     AppStorage.setOrCreate(LOCK_UNLOCKED_KEY, false);
     hilog.info(DOMAIN, 'testTag', '%{public}s', 'Ability onBackground');

@@ -5,7 +5,11 @@
  */
 import { relationalStore } from '@kit.ArkData';
 import { common } from '@kit.AbilityKit';
+import { hilog } from '@kit.PerformanceAnalysisKit';
 import { Record } from '../model/RecordModel';
+
+const DOMAIN: number = 0x0000;
+const TAG: string = 'luleme';
 
 const STORE_CONFIG: relationalStore.StoreConfig = {
   name: 'luleme.db',
@@ -16,7 +20,8 @@ const CREATE_TABLE_SQL: string = `CREATE TABLE IF NOT EXISTS records (
   id INTEGER PRIMARY KEY AUTOINCREMENT,
   timestamp INTEGER NOT NULL,
   mood INTEGER NOT NULL,
-  note TEXT NOT NULL
+  note TEXT NOT NULL,
+  site TEXT NOT NULL DEFAULT ''
 )`;
 
 /** 记录变更监听器（新增 / 修改 / 删除 / 清空后触发） */
@@ -49,17 +54,24 @@ export class RecordRepository {
   }
 
   private async doInit(context: common.Context): Promise<void> {
-    const store = await relationalStore.getRdbStore(context, STORE_CONFIG);
-    await store.executeSql(CREATE_TABLE_SQL);
-    const info = await store.querySql('PRAGMA table_info(records)');
-    let hasSite = false;
     try {
-      while (info.goToNextRow()) {
-        if (info.getString(info.getColumnIndex('name')) === 'site') hasSite = true;
-      }
-    } finally { info.close(); }
-    if (!hasSite) await store.executeSql("ALTER TABLE records ADD COLUMN site TEXT NOT NULL DEFAULT ''");
-    this.store = store;
+      const store = await relationalStore.getRdbStore(context, STORE_CONFIG);
+      await store.executeSql(CREATE_TABLE_SQL);
+      // 旧版本数据库没有 site 列：读取真实表结构后按需增量迁移，重复启动保持幂等
+      const info = await store.querySql('PRAGMA table_info(records)');
+      let hasSite = false;
+      try {
+        while (info.goToNextRow()) {
+          if (info.getString(info.getColumnIndex('name')) === 'site') hasSite = true;
+        }
+      } finally { info.close(); }
+      if (!hasSite) await store.executeSql("ALTER TABLE records ADD COLUMN site TEXT NOT NULL DEFAULT ''");
+      this.store = store;
+    } catch (err) {
+      const e = err as Error;
+      hilog.error(DOMAIN, TAG, 'db init failed. name=%{public}s msg=%{public}s', e.name, e.message);
+      throw e;
+    }
   }
 
   private async requireStore(): Promise<relationalStore.RdbStore> {
@@ -136,7 +148,7 @@ export class RecordRepository {
     this.notifyChanged();
   }
 
-  // One transaction keeps the original diary intact if a row cannot be written.
+  // 一个事务保证删除 + 写入要么全部成功，要么保留原有日记
   async replaceAll(records: Record[]): Promise<void> {
     const db = await this.requireStore();
     db.beginTransaction();
@@ -147,11 +159,21 @@ export class RecordRepository {
         const values: relationalStore.ValuesBucket = {
           'timestamp': r.timestamp, 'mood': r.mood, 'note': r.note, 'site': r.site ?? ''
         };
-        await db.insert('records', values);
+        const rowId: number = await db.insert('records', values);
+        if (rowId < 0) {
+          throw new Error('insert returned invalid rowId');
+        }
       }
       db.commit();
     } catch (err) {
-      db.rollBack();
+      const e = err as Error;
+      hilog.error(DOMAIN, TAG, 'replaceAll failed, rollback. name=%{public}s msg=%{public}s', e.name, e.message);
+      try {
+        db.rollBack();
+      } catch (rollbackErr) {
+        const re = rollbackErr as Error;
+        hilog.error(DOMAIN, TAG, 'rollback failed. name=%{public}s msg=%{public}s', re.name, re.message);
+      }
       throw new Error('Import failed');
     }
     this.notifyChanged();

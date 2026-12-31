@@ -39,13 +39,24 @@ export struct YearBook {
     try {
       const ui = this.getUIContext();
       const snapshot = await ui.getComponentSnapshot().get('yearPortrait', { scale: 2, waitUntilRenderFinished: true });
-      const packer = image.createImagePacker();
+      let packer: image.ImagePacker | null = null;
       let data: ArrayBuffer;
       try {
+        packer = image.createImagePacker();
         data = await packer.packToData(snapshot, { format: 'image/png', quality: 100 });
       } finally {
-        await snapshot.release();
-        await packer.release();
+        try {
+          await snapshot.release();
+        } catch (err) {
+          // 释放失败不覆盖主流程错误
+        }
+        if (packer !== null) {
+          try {
+            await packer.release();
+          } catch (err) {
+            // 释放失败不覆盖主流程错误
+          }
+        }
       }
       const target = new picker.DocumentViewPicker(ui.getHostContext() as common.UIAbilityContext);
       const uris = await target.save({ newFileNames: ['林间-' + this.year + '.png'] });
@@ -76,10 +87,10 @@ export struct YearBook {
         Column({ space: 6 }) {
           Blank()
           Column().width('82%').height(3 + 76 * value / Math.max(1, ...page.counts))
-            .borderRadius(6).backgroundColor(value === Math.max(...page.counts) ? '#FFD899' : '#88BDB1')
+            .borderRadius(6).backgroundColor(value === Math.max(...page.counts) ? $r('app.color.color_yb_bar_highlight') : $r('app.color.color_yb_bar'))
           Text(page.counts.length === 24 ? (index % 6 === 0 ? String(index) : '') :
             page.labels[index].replace('星期', '').replace(' 月', ''))
-            .fontSize(11).fontColor('#EEEBDD').height(18).maxLines(1)
+            .fontSize(11).fontColor($r('app.color.color_yb_axis')).height(18).maxLines(1)
         }.layoutWeight(1).height(110)
       }, (v: number, index: number) => String(index))
     }.width('100%').alignItems(VerticalAlign.Bottom).margin({ top: 18 })
@@ -90,31 +101,31 @@ export struct YearBook {
     Stack() {
       Image($r('app.media.starlake')).width('100%').height('100%').objectFit(ImageFit.Cover)
       Column({ space: 15 }) {
-        Text(this.year + '    /    林间日记').fontSize(14).fontColor('#FAD69E')
-        Text(page.title).fontSize(32).fontWeight(FontWeight.Bold).fontColor('#FFF6E3')
-        Text(this.reveal ? page.detail : '愿下一程，你更了解自己。').fontSize(15).fontColor('#F1EAD8')
-      }.width('100%').padding({ top: 40 }).height('100%').backgroundColor('#33122531')
+        Text(this.year + '    /    林间日记').fontSize(14).fontColor($r('app.color.color_yb_caption'))
+        Text(page.title).fontSize(32).fontWeight(FontWeight.Bold).fontColor($r('app.color.color_yb_title'))
+        Text(this.reveal ? page.detail : '愿下一程，你更了解自己。').fontSize(15).fontColor($r('app.color.color_yb_body'))
+      }.width('100%').padding({ top: 40 }).height('100%').backgroundColor($r('app.color.color_yb_overlay_soft'))
     }.width('100%').height(320).borderRadius(24).clip(true).id('yearPortrait')
     Row() {
-      Text('在图片中显示次数与天数').fontColor('#F1EAD8').fontSize(14)
+      Text('在图片中显示次数与天数').fontColor($r('app.color.color_yb_body')).fontSize(14)
       Blank()
       Toggle({ type: ToggleType.Switch, isOn: this.reveal }).enabled(!this.saving)
         .onChange((v: boolean) => { this.reveal = v; })
     }.width('100%').margin({ top: 12 })
     Button(this.saving ? '保存中…' : '保存这张纪念图').enabled(!this.saving)
-      .backgroundColor('#F5D59F').fontColor('#183039').width('100%').onClick(() => { this.save(); })
+      .backgroundColor($r('app.color.color_yb_button_bg')).fontColor($r('app.color.color_yb_button_text')).width('100%').onClick(() => { this.save(); })
   }
 
   @Builder
   leaf(page: Chapter, index: number) {
     Scroll() {
       Column({ space: 16 }) {
-        Text('第 ' + (index + 1) + ' 章   /   ' + page.name).fontColor('#FFD89D').fontSize(15)
+        Text('第 ' + (index + 1) + ' 章   /   ' + page.name).fontColor($r('app.color.color_yb_chapter')).fontSize(15)
         if (index === 10) {
           this.portrait(page)
         } else {
-          Text(page.title).fontColor('#FFF5E2').fontSize(38).fontWeight(FontWeight.Bold)
-          Text(page.detail).fontColor('#F5F1E5').fontSize(16).lineHeight(26)
+          Text(page.title).fontColor($r('app.color.color_yb_heading')).fontSize(38).fontWeight(FontWeight.Bold)
+          Text(page.detail).fontColor($r('app.color.color_yb_text')).fontSize(16).lineHeight(26)
           if (page.counts.length) {
             this.graph(page)
           }
@@ -132,15 +143,15 @@ export struct YearBook {
             Scroll() {
               Row({ space: 8 }) {
                 ForEach(this.years, (y: number) => {
-                  Button(String(y)).fontSize(15).height(36).fontColor(this.year === y ? '#153239' : '#FFF5DC')
-                    .backgroundColor(this.year === y ? '#F8DBAC' : '#44395D63')
+                  Button(String(y)).fontSize(15).height(36).fontColor(this.year === y ? $r('app.color.color_yb_dark_text') : $r('app.color.color_yb_year_text'))
+                    .backgroundColor(this.year === y ? $r('app.color.color_yb_year_active_bg') : $r('app.color.color_yb_year_bg'))
                     .onClick(() => { this.choose(y); })
                 }, (y: number) => String(y))
               }
             }.scrollable(ScrollDirection.Horizontal).layoutWeight(1).scrollBar(BarState.Off)
-            Button('关闭').fontColor('#FFFAED').backgroundColor('#55345B60').onClick(() => { this.close(); })
+            Button('关闭').fontColor($r('app.color.color_yb_close_text')).backgroundColor($r('app.color.color_yb_close_bg')).onClick(() => { this.close(); })
           }.width('100%')
-          Progress({ value: this.current + 1, total: 11 }).color('#FAD39D').backgroundColor('#445E797E')
+          Progress({ value: this.current + 1, total: 11 }).color($r('app.color.color_yb_progress')).backgroundColor($r('app.color.color_yb_progress_bg'))
           Swiper(this.controller) {
             ForEach(this.pages, (page: Chapter, index: number) => {
               Column() {
@@ -150,20 +161,20 @@ export struct YearBook {
           }.layoutWeight(1).width('100%').index(this.current).loop(false).indicator(false)
           .onChange((index: number) => { this.current = index; })
           Row() {
-            Button('上一章').enabled(this.current > 0).backgroundColor('#CF20434A')
+            Button('上一章').enabled(this.current > 0).backgroundColor($r('app.color.color_yb_prev_bg'))
               .onClick(() => { this.controller.showPrevious(); })
             Blank()
-            Text((this.current + 1) + ' / 11').fontSize(14).fontColor('#FFF7E6')
+            Text((this.current + 1) + ' / 11').fontSize(14).fontColor($r('app.color.color_yb_counter'))
             Blank()
-            Button(this.current === 10 ? '重读' : '下一章').backgroundColor('#FFDFAB').fontColor('#153239')
+            Button(this.current === 10 ? '重读' : '下一章').backgroundColor($r('app.color.color_yb_next_bg')).fontColor($r('app.color.color_yb_dark_text'))
               .onClick(() => {
                 if (this.current === 10) this.controller.changeIndex(0, false);
                 else this.controller.showNext();
               })
           }.width('100%')
         }.padding({ top: 54, bottom: 36, left: 24, right: 24 }).width('100%').height('100%')
-        .backgroundColor(this.current >= 9 ? '#CE102632' : '#66102632')
-      }.width('100%').height('100%').backgroundColor('#102632')
+        .backgroundColor(this.current >= 9 ? $r('app.color.color_yb_bg_deep') : $r('app.color.color_yb_bg_overlay'))
+      }.width('100%').height('100%').backgroundColor($r('app.color.color_yb_bg'))
     }.hideTitleBar(true)
   }
 }

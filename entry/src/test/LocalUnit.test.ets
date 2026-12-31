@@ -4,7 +4,7 @@
  * 覆盖 StatsCalculator 与 CalendarUtil 的纯函数。
  */
 import { describe, it, expect } from '@ohos/hypium';
-import { Record } from '../main/ets/model/RecordModel';
+import { Record, moodEmoji, moodLabel, parseRecord, siteOrigin } from '../main/ets/model/RecordModel';
 import {
   currentStreak,
   daysSinceLast,
@@ -18,6 +18,8 @@ import {
   startOfDay
 } from '../main/ets/logic/StatsCalculator';
 import { buildMonthGrid, shiftMonth, weekdayHeaders } from '../main/ets/logic/CalendarUtil';
+import { annualReport } from '../main/ets/logic/AnnualReport';
+import { timeReport } from '../main/ets/logic/TimeReport';
 import {
   RANGE_PRESET_7D,
   RANGE_PRESET_30D,
@@ -36,6 +38,14 @@ import {
   timeSlotDistribution,
   moodDistribution
 } from '../main/ets/logic/StatsRange';
+
+interface RawRecordLike {
+  id?: number;
+  timestamp?: number;
+  mood?: number;
+  note?: string;
+  site?: string;
+}
 
 function rec(ts: number): Record {
   return { id: 0, timestamp: ts, mood: 2, note: '' };
@@ -402,6 +412,125 @@ export default function lulemeUnitTest() {
       expect(moods[2].count).assertEqual(4);
       expect(moods[2].percent).assertEqual(80);
       expect(moods[1].count).assertEqual(0);
+    });
+
+    it('mood_minus_one_excluded_from_distribution', 0, () => {
+      const range = rng(at(2025, 5, 1), at(2025, 5, 30));
+      const records = [recMood(at(2025, 5, 2, 3), -1), recMood(at(2025, 5, 3, 9), 2)];
+      const moods = moodDistribution(records, range);
+      expect(moods[0].count).assertEqual(0);
+      expect(moods[2].count).assertEqual(1);
+      expect(moods[2].percent).assertEqual(100);
+    });
+  });
+
+  describe('parseRecord and siteOrigin', () => {
+    it('accepts_valid_backup_record_and_normalizes_site', 0, () => {
+      const raw: RawRecordLike = {
+        id: 7,
+        timestamp: at(2026, 7, 1),
+        mood: 2,
+        note: 'ok',
+        site: 'https://Example.org/path?x=1#top'
+      };
+      const parsed = parseRecord(raw);
+      expect(parsed !== null).assertTrue();
+      if (parsed !== null) {
+        expect(parsed.id).assertEqual(7);
+        expect(parsed.mood).assertEqual(2);
+        expect(parsed.site).assertEqual('https://example.org');
+      }
+    });
+
+    it('accepts_missing_id_and_quick_mood', 0, () => {
+      const raw: RawRecordLike = { timestamp: at(2026, 7, 1), mood: -1, note: '' };
+      const parsed = parseRecord(raw);
+      expect(parsed !== null).assertTrue();
+      if (parsed !== null) {
+        expect(parsed.id).assertEqual(0);
+        expect(parsed.mood).assertEqual(-1);
+        expect(parsed.site).assertEqual('');
+      }
+      expect(moodEmoji(-1)).assertEqual('·');
+      expect(moodLabel(-1)).assertEqual('');
+    });
+
+    it('rejects_fractional_mood_and_bad_shapes', 0, () => {
+      const fractional: RawRecordLike = { timestamp: at(2026, 7, 1), mood: 1.5, note: 'bad' };
+      expect(parseRecord(fractional)).assertNull();
+      const low: RawRecordLike = { timestamp: at(2026, 7, 1), mood: -2, note: 'bad' };
+      expect(parseRecord(low)).assertNull();
+      const high: RawRecordLike = { timestamp: at(2026, 7, 1), mood: 5, note: 'bad' };
+      expect(parseRecord(high)).assertNull();
+      expect(parseRecord(null)).assertNull();
+    });
+
+    it('site_origin_validation', 0, () => {
+      expect(siteOrigin('https://Example.org/path?q=1#x')).assertEqual('https://example.org');
+      expect(siteOrigin('  https://sub.example.org  ')).assertEqual('https://sub.example.org');
+      expect(siteOrigin('http://example.org')).assertEqual('');
+      expect(siteOrigin('https://u:p@example.org/')).assertEqual('');
+      expect(siteOrigin('https://example.org:8443/')).assertEqual('');
+      expect(siteOrigin('example.org')).assertEqual('');
+    });
+  });
+
+  describe('annualReport and timeReport', () => {
+    // 2026 年 8 月 1 日是周六，8 月 2 日是周日
+    const t2025 = new Date(2025, 11, 31, 23, 59, 59).getTime();
+    const tAug1Late = new Date(2026, 7, 1, 23, 59, 45).getTime();
+    const tAug2Start = new Date(2026, 7, 2, 0, 0, 15).getTime();
+    const tAug2Morning = new Date(2026, 7, 2, 7, 15, 0).getTime();
+    const tAug1Evening = new Date(2026, 7, 1, 19, 30, 0).getTime();
+    const t2027 = new Date(2027, 0, 1, 0, 0, 0).getTime();
+    const list: Record[] = [
+      { id: 1, timestamp: t2025, mood: -1, note: 'private-note', site: 'https://example.org' },
+      { id: 2, timestamp: tAug1Late, mood: 1, note: 'private-note', site: 'https://example.org' },
+      { id: 3, timestamp: tAug2Start, mood: -1, note: 'private-note', site: 'https://example.org' },
+      { id: 4, timestamp: tAug2Morning, mood: -1, note: 'private-note', site: 'https://example.org' },
+      { id: 5, timestamp: tAug1Evening, mood: -1, note: 'private-note', site: 'https://example.org' },
+      { id: 6, timestamp: t2027, mood: -1, note: 'private-note', site: 'https://example.org' }
+    ];
+
+    it('builds_eleven_chapters_for_year', 0, () => {
+      const report = annualReport(list, 2026);
+      expect(report.length).assertEqual(11);
+      expect(report[1].title).assertEqual('8 月 1 日');
+      expect(report[2].title).assertEqual('4 次');
+      expect(report[2].detail.indexOf('2 个日子') >= 0).assertTrue();
+      expect(report[3].counts.length).assertEqual(24);
+      expect(report[4].counts[5]).assertEqual(2);
+      expect(report[4].counts[6]).assertEqual(2);
+      expect(report[5].counts[7]).assertEqual(4);
+      expect(report[6].title).assertEqual('7.2 小时');
+      expect(report[7].title).assertEqual('放松');
+      expect(report[8].title).assertEqual('林间初遇');
+      expect(report[9].detail.indexOf('00:00:15') >= 0).assertTrue();
+      expect(report[9].detail.indexOf('23:59:45') >= 0).assertTrue();
+      expect(report[9].detail.indexOf('2 天并列') >= 0).assertTrue();
+      expect(report[9].detail.indexOf('30 秒') >= 0).assertTrue();
+      const serialized = JSON.stringify(report);
+      expect(serialized.indexOf('private-note')).assertEqual(-1);
+      expect(serialized.indexOf('example.org')).assertEqual(-1);
+      expect(serialized.indexOf('2025')).assertEqual(-1);
+      expect(serialized.indexOf('2027')).assertEqual(-1);
+    });
+
+    it('handles_empty_and_single_record_years', 0, () => {
+      const empty = annualReport(list, 2024);
+      expect(empty[8].title).assertEqual('等待启程');
+      const single = annualReport(list, 2025);
+      expect(single[1].title).assertEqual('12 月 31 日');
+      expect(single[7].title).assertEqual('未填写');
+      expect(single[9].detail.indexOf('两条') >= 0).assertTrue();
+    });
+
+    it('handles_empty_and_duplicate_timestamps', 0, () => {
+      expect(timeReport([]).length).assertEqual(1);
+      expect(timeReport([])[0]).assertEqual('所选时段暂无记录');
+      const dup = timeReport([list[1], list[1]]);
+      expect(dup.length).assertEqual(4);
+      expect(dup[3].indexOf('0 时 0 分 0 秒') >= 0).assertTrue();
     });
   });
 }

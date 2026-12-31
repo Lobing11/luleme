@@ -29,6 +29,9 @@ const KEY_STATS_RANGE_START: string = 'stats_range_start';
 const KEY_STATS_RANGE_END: string = 'stats_range_end';
 /** 防截屏 / 任务缩略图遮罩，默认开启 */
 const KEY_PRIVACY_MODE: string = 'privacy_mode_enabled';
+/** 网站回访待关联：只保存规范化后的 HTTPS 域名与过期时间（epoch 毫秒） */
+const KEY_VISIT_ARMED_SITE: string = 'visit_armed_site';
+const KEY_VISIT_ARMED_EXPIRY: string = 'visit_armed_expiry';
 
 export class SettingsStore {
   private static instance: SettingsStore | null = null;
@@ -206,6 +209,31 @@ export class SettingsStore {
   async setPrivacyModeEnabled(enabled: boolean): Promise<void> {
     await this.requirePref().put(KEY_PRIVACY_MODE, enabled);
     await this.requirePref().flush();
+  }
+
+  // ---- 网站回访待关联状态 ----
+
+  async getVisitArmedSite(): Promise<string> {
+    return await this.requirePref().get(KEY_VISIT_ARMED_SITE, '') as string;
+  }
+
+  async getVisitArmedExpiry(): Promise<number> {
+    return await this.requirePref().get(KEY_VISIT_ARMED_EXPIRY, 0) as number;
+  }
+
+  /** 保存待关联域名与过期时间（仅存 siteOrigin 规范化后的域名） */
+  async setVisitArmed(site: string, expiry: number): Promise<void> {
+    const pref = this.requirePref();
+    await pref.put(KEY_VISIT_ARMED_SITE, site);
+    await pref.put(KEY_VISIT_ARMED_EXPIRY, expiry);
+    await pref.flush();
+  }
+
+  async clearVisitArmed(): Promise<void> {
+    const pref = this.requirePref();
+    await pref.delete(KEY_VISIT_ARMED_SITE);
+    await pref.delete(KEY_VISIT_ARMED_EXPIRY);
+    await pref.flush();
   }
 
   /** 是否已配置 PIN（hash 与 salt 同时存在） */  async hasPin(): Promise<boolean> {
