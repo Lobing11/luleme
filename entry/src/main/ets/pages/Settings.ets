@@ -523,7 +523,7 @@ export struct SettingsPage {
   sectionTitle(text: string) {
     Text(text)
       .fontSize(13)
-      .fontColor($r('app.color.color_text_secondary'))
+      .fontColor($r('app.color.color_section_title'))
       .width('100%')
       .margin({ top: 8, bottom: 0 })
   }
@@ -943,10 +943,10 @@ export struct SettingsPage {
           if (this.appVersion.length > 0) {
             Text(this.appVersion)
               .fontSize(11)
-              .fontColor($r('app.color.color_primary'))
+              .fontColor($r('app.color.color_section_title'))
               .padding({ left: 8, right: 8, top: 2, bottom: 2 })
               .borderRadius(10)
-              .backgroundColor($r('app.color.color_primary_soft'))
+              .backgroundColor($r('app.color.color_bg'))
           }
         }
         .alignItems(VerticalAlign.Center)

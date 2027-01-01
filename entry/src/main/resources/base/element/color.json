@@ -29,6 +29,10 @@
       "value": "#8A8A8E"
     },
     {
+      "name": "color_section_title",
+      "value": "#666666"
+    },
+    {
       "name": "color_border",
       "value": "#F0E3E6"
     },
