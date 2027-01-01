@@ -350,9 +350,9 @@ export struct SettingsPage {
       return '设备不支持';
     }
     if (!this.bioEnrolled) {
-      return '需先录入指纹/人脸';
+      return '需先录入指纹或人脸';
     }
-    return '指纹 / 人脸';
+    return '';
   }
 
   private async selectMaterial(level: hdsMaterial.MaterialLevel): Promise<void> {
@@ -369,7 +369,7 @@ export struct SettingsPage {
     if (!supportsImmersiveMaterial()) {
       return '本机不支持沉浸光感';
     }
-    return '根据设备性能自动调整视觉效果';
+    return '';
   }
 
   private async exportBackup(): Promise<void> {
@@ -528,31 +528,18 @@ export struct SettingsPage {
       .margin({ top: 8, bottom: 0 })
   }
 
-  /**
-   * 应用锁行。
-   *
-   * 副标题依赖 `hasPin`（用户在弹出的 PIN 面板里设置/取消后会变），
-   * 因此不能作为参数传给 @Builder —— @Builder 入参按值传递，会把首次构建时的
-   * 文案固化下来，就会出现「刚设完 PIN，行里还写着未设置 PIN」。这里直接读 @State。
-   */
+  /** 应用锁行（开关状态已能表达当前是否启用，不再放说明小字） */
   @Builder
   lockSettingRow() {
     Row() {
-      Column({ space: 2 }) {
-        Text('应用锁')
-          .fontSize(15)
-          .fontColor($r('app.color.color_text_primary'))
-        Text(this.hasPin ? '启动时需输入 PIN' : '未设置 PIN')
-          .fontSize(12)
-          .fontColor($r('app.color.color_text_secondary'))
-      }
-      .alignItems(HorizontalAlign.Start)
-      .layoutWeight(1)
+      Text('应用锁')
+        .fontSize(15)
+        .fontColor($r('app.color.color_text_primary'))
     }
     .layoutWeight(1)
   }
 
-  /** 生物识别行：副标题来自设备能力 + 锁状态，同样不能按值传进 @Builder */
+  /** 生物识别行：仅在不支持或未录入时显示一行原因，正常状态不放说明小字 */
   @Builder
   bioSettingRow() {
     Row() {
@@ -560,9 +547,11 @@ export struct SettingsPage {
         Text('生物识别解锁')
           .fontSize(15)
           .fontColor($r('app.color.color_text_primary'))
-        Text(this.bioDesc())
-          .fontSize(12)
-          .fontColor($r('app.color.color_text_secondary'))
+        if (this.bioDesc().length > 0) {
+          Text(this.bioDesc())
+            .fontSize(12)
+            .fontColor($r('app.color.color_text_secondary'))
+        }
       }
       .alignItems(HorizontalAlign.Start)
       .layoutWeight(1)
@@ -575,38 +564,24 @@ export struct SettingsPage {
     return this.lockEnabled && this.hasPin && this.bioAvailable;
   }
 
-  /** 定时提醒行：副标题依赖开关与时间，零参直读 @State（@Builder 按值传参会被冻结） */
+  /** 定时提醒行（开启后由下方「提醒时间」行展示具体时间，不再重复说明） */
   @Builder
   reminderRow() {
     Row() {
-      Column({ space: 2 }) {
-        Text('定时提醒')
-          .fontSize(15)
-          .fontColor($r('app.color.color_text_primary'))
-        Text(this.reminderEnabled ? `每天 ${this.reminderTimeLabel()}` : '关闭时不发送任何提醒')
-          .fontSize(12)
-          .fontColor($r('app.color.color_text_secondary'))
-      }
-      .alignItems(HorizontalAlign.Start)
-      .layoutWeight(1)
+      Text('定时提醒')
+        .fontSize(15)
+        .fontColor($r('app.color.color_text_primary'))
     }
     .layoutWeight(1)
   }
 
-  /** 防截屏行 */
+  /** 防截屏行（开关状态已表达，不再显示状态说明） */
   @Builder
   privacyRow() {
     Row() {
-      Column({ space: 2 }) {
-        Text('防截屏保护')
-          .fontSize(15)
-          .fontColor($r('app.color.color_text_primary'))
-        Text(this.privacyMode ? '截屏与最近任务缩略图已遮罩' : '已关闭，允许截屏与任务预览')
-          .fontSize(12)
-          .fontColor($r('app.color.color_text_secondary'))
-      }
-      .alignItems(HorizontalAlign.Start)
-      .layoutWeight(1)
+      Text('防截屏保护')
+        .fontSize(15)
+        .fontColor($r('app.color.color_text_primary'))
     }
     .layoutWeight(1)
   }
@@ -650,9 +625,6 @@ export struct SettingsPage {
         .onChange((v: string) => {
           this.onReminderTextChange(v);
         })
-      Text('会显示在锁屏与通知中心')
-        .fontSize(11)
-        .fontColor($r('app.color.color_text_secondary'))
     }
     .alignItems(HorizontalAlign.Start)
     .width('100%')
@@ -770,7 +742,7 @@ export struct SettingsPage {
             .width('100%')
             .padding({ left: CARD_PADDING, right: CARD_PADDING })
             .height(ROW_HEIGHT)
-            // 不可用时整行置灰：避免"看起来能点、点了没反应"
+            // 不可用时整行置灰
             .opacity(this.bioToggleEnabled() ? 1 : 0.4)
             Divider()
               .color($r('app.color.color_border'))
@@ -805,9 +777,11 @@ export struct SettingsPage {
               Text('材质档位')
                 .fontSize(15)
                 .fontColor($r('app.color.color_text_primary'))
-              Text(this.materialDesc())
-                .fontSize(12)
-                .fontColor($r('app.color.color_text_secondary'))
+              if (this.materialDesc().length > 0) {
+                Text(this.materialDesc())
+                  .fontSize(12)
+                  .fontColor($r('app.color.color_text_secondary'))
+              }
             }
             .alignItems(HorizontalAlign.Start)
             .width('100%')
@@ -880,19 +854,19 @@ export struct SettingsPage {
 
           this.sectionTitle('数据')
           Column({ space: 0 }) {
-            this.actionRow('导出备份', '明文 JSON，包含关联网站域名', () => {
+            this.actionRow('导出备份', '明文 JSON', () => {
               this.exportBackup();
             })
             Divider()
               .color($r('app.color.color_border'))
               .margin({ left: DIVIDER_INSET, right: DIVIDER_INSET })
-            this.actionRow('导入备份', '替换当前数据', () => {
+            this.actionRow('导入备份', '', () => {
               this.importBackup();
             })
             Divider()
               .color($r('app.color.color_border'))
               .margin({ left: DIVIDER_INSET, right: DIVIDER_INSET })
-            this.actionRow('清空所有记录', '删除全部数据', () => {
+            this.actionRow('清空所有记录', '', () => {
               this.clearAll();
             }, true)
           }
@@ -976,11 +950,6 @@ export struct SettingsPage {
           }
         }
         .alignItems(VerticalAlign.Center)
-        Text('本地私密健康记录工具，记录只保存在这台设备上，不联网、不上传任何数据。')
-          .fontSize(12)
-          .fontColor($r('app.color.color_text_secondary'))
-          .lineHeight(18)
-          .width('100%')
       }
       .alignItems(HorizontalAlign.Start)
       .layoutWeight(1)
@@ -997,7 +966,7 @@ export struct SettingsPage {
       Text('隐私说明')
         .fontSize(15)
         .fontColor($r('app.color.color_text_primary'))
-      Text('所有记录仅保存在本机，应用不联网、不上传任何数据。导出备份、打开外部链接均由系统接管。')
+      Text('所有记录仅保存在本机，不联网、不上传。')
         .fontSize(12)
         .fontColor($r('app.color.color_text_secondary'))
         .lineHeight(18)

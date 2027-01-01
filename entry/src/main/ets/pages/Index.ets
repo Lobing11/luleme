@@ -242,11 +242,6 @@ struct Index {
     try {
       const all = await RecordRepository.getInstance().getAll();
       this.records = all;
-      this.recent = '';
-      for (let i = 0; i < all.length; i++) {
-        const origin = siteOrigin(all[i].site ?? '');
-        if (origin.length > 0) { this.recent = origin; break; }
-      }
       if (this.armed.length > 0 && !all.some((r: Record) => r.site === this.armed)) {
         this.clearVisitArmedState();
       }
@@ -332,7 +327,6 @@ struct Index {
   }
 
   @State quickId: number = -1;
-  @State recent: string = '';
   @State armed: string = '';
   private expiry: number = 0;
   private armTimer: number = -1;
@@ -827,11 +821,6 @@ struct Index {
                     Text(this.todayTotal.toString()).fontFamily('serif').fontWeight(FontWeight.Medium).fontSize(34).fontColor($r('app.color.color_hero_text'))
                   }.margin({left: 22})
                 }.width('100%')
-                if (this.recent.length > 0) {
-                  Button(this.armed ? '取消下次关联' : '打开上次网站 · 30 分钟内速记关联')
-                    .fontSize(14).height(48).width('100%').fontColor($r('app.color.color_quick_soft_text')).backgroundColor($r('app.color.color_quick_soft'))
-                    .onClick(() => { if (this.armed) this.clearVisitArmedState(); else this.visit(this.recent); })
-                }
                 Column({ space: 8 }) {
                   Row() {
                     Text(this.monthLabel())
