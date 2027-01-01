@@ -62,12 +62,12 @@
 
 ## 界面截图
 
-以下截图取自 v1.5.0 真机（MRT-AL10 / HarmonyOS 26 / API 26）的深色模式，应用跟随系统自动适配浅色与深色。
+以下截图取自 v1.5.1 真机（MRT-AL10 / HarmonyOS 26 / API 26）的浅色模式，应用跟随系统自动适配浅色与深色。
 
 <p align="center">
-  <a href="docs/screenshots/v1.5.0-home.jpg"><img src="docs/screenshots/v1.5.0-home.jpg" width="31%" alt="首页：今日记录、月历与一键记录"></a>
-  <a href="docs/screenshots/v1.5.0-stats.jpg"><img src="docs/screenshots/v1.5.0-stats.jpg" width="31%" alt="统计：鹿过的时光、统计范围与指标"></a>
-  <a href="docs/screenshots/v1.5.0-yearbook.jpg"><img src="docs/screenshots/v1.5.0-yearbook.jpg" width="31%" alt="年度报告：序章"></a>
+  <a href="docs/screenshots/v1.5.1-home.jpg"><img src="docs/screenshots/v1.5.1-home.jpg" width="31%" alt="首页：今日记录、月历与一键记录"></a>
+  <a href="docs/screenshots/v1.5.1-stats.jpg"><img src="docs/screenshots/v1.5.1-stats.jpg" width="31%" alt="统计：鹿过的时光、统计范围与指标"></a>
+  <a href="docs/screenshots/v1.5.1-yearbook.jpg"><img src="docs/screenshots/v1.5.1-yearbook.jpg" width="31%" alt="年度报告：序章"></a>
 </p>
 <p align="center"><sub>首页　·　统计　·　年度报告</sub></p>
 
@@ -75,9 +75,9 @@
 <summary>更多截图 · 设置、关于与年度纪念图</summary>
 
 <p align="center">
-  <a href="docs/screenshots/v1.5.0-settings.jpg"><img src="docs/screenshots/v1.5.0-settings.jpg" width="31%" alt="设置：隐私与安全、沉浸光感、提醒与数据"></a>
-  <a href="docs/screenshots/v1.5.0-about.jpg"><img src="docs/screenshots/v1.5.0-about.jpg" width="31%" alt="关于：版本 1.5.0 与隐私说明"></a>
-  <a href="docs/screenshots/v1.5.0-yearbook-ending.jpg"><img src="docs/screenshots/v1.5.0-yearbook-ending.jpg" width="31%" alt="年度报告尾声与纪念图保存"></a>
+  <a href="docs/screenshots/v1.5.1-settings.jpg"><img src="docs/screenshots/v1.5.1-settings.jpg" width="31%" alt="设置：隐私与安全、沉浸光感、提醒与数据"></a>
+  <a href="docs/screenshots/v1.5.1-about.jpg"><img src="docs/screenshots/v1.5.1-about.jpg" width="31%" alt="关于：版本 1.5.1 与隐私说明"></a>
+  <a href="docs/screenshots/v1.5.1-yearbook-ending.jpg"><img src="docs/screenshots/v1.5.1-yearbook-ending.jpg" width="31%" alt="年度报告尾声与纪念图保存"></a>
 </p>
 <p align="center"><sub>设置　·　关于　·　年度纪念图</sub></p>
 
