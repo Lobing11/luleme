@@ -1,6 +1,6 @@
 <p align="center">
-  <a href="https://github.com/Lobing11/luleme-HarmonyOS/releases/download/v1.5.0/luleme-v1.5.0-release-unsigned.hap"><strong>下载 HarmonyOS 1.5.0 · HAP</strong></a>
-  &nbsp; · &nbsp; <a href="https://github.com/Lobing11/luleme-HarmonyOS/releases/tag/v1.5.0">版本说明与校验值</a>
+  <a href="https://github.com/Lobing11/luleme-HarmonyOS/releases/download/v1.5.1/luleme-v1.5.1-release-unsigned.hap"><strong>下载 HarmonyOS 1.5.1 · HAP</strong></a>
+  &nbsp; · &nbsp; <a href="https://github.com/Lobing11/luleme-HarmonyOS/releases/tag/v1.5.1">版本说明与校验值</a>
 </p>
 <p align="center"><sub>API 26 · 未签名，需自行签名后安装</sub></p>
 
@@ -9,7 +9,7 @@
 
 ![首页插画 · 晨雾湖岸](entry/src/main/resources/base/media/muse.webp)
 
-> **安装前请留意**　顶部的 HAP 是未签名安装包，不能直接点开安装。请使用自己的签名在设备上部署。验证范围见 [v1.5.0 版本说明](docs/版本更新说明-v1.5.0.md)。
+> **安装前请留意**　顶部的 HAP 是未签名安装包，不能直接点开安装。请使用自己的签名在设备上部署。验证范围见 [v1.5.1 版本说明](docs/版本更新说明-v1.5.1.md)。
 
 ## 作者的话
 
@@ -53,7 +53,7 @@
 | 首页与月历   | 一键记录、详细记录（日期 / 时间 / 心情 5 档 / 备注 / 网站）、补记，按日期查看与编辑；日历热力图按当日次数着色（5 档深浅）。                                              |
 | 统计         | 区间次数、活跃天数、日均次数、最长连续、平均间隔与上期对比，支持近 7 天 / 近 30 天 / 本月 / 近 3 个月 / 近 6 个月 / 今年 / 全部 / 自定义日期；另有时间印记、趋势与分布。 |
 | 年度报告     | 从「统计 → 鹿过的时光」进入，跟随 11 章回顾全年，可保存 PNG 纪念图。                                                                                                     |
-| 网站回访     | 手动填写 HTTPS 网址，只保存网站来源。回访交给系统浏览器，30 分钟内的下一次速记可关联该站点，也可取消。                                                                   |
+| 网站回访     | 手动填写 HTTPS 网址，只保存网站来源。回访交给系统浏览器，30 分钟内的下一次速记可关联该站点。                                                                   |
 | 应用锁与隐私 | 4–6 位 PIN（随机盐 + SHA-256 哈希存储）、生物识别解锁（设备支持时）、退到后台自动重锁、防截屏保护、每日定时提醒。                                                        |
 | 备份         | 导出 / 导入 JSON 备份、清空全部记录。                                                                                                                                    |
 | 外观         | 浅色 / 深色自动适配，粉色系界面（**当机长也要粉粉嫩嫩(๑•ᴗ•๑)**）；支持沉浸光感材质档位（自适应 / 精致 / 均衡 / 柔和）。                                                  |
@@ -144,6 +144,16 @@ set NODE_HOME=D:\DevEco Studio\tools\node
 - 上架材料清单见 [`docs/上架准备.md`](docs/上架准备.md)。
 
 ## 更新记录
+
+### v1.5.1（2027-01-01）
+
+- 底部导航：选中胶囊改为横向全圆胶囊，支持左右拖动、跟手吸附与拖动光感；点击、内容横滑与速记卡片切页时胶囊位置保持同步
+- 修复左右翻页跳变：移除 HdsTabs 的 `index` 绑定与 `onSelected` 回写，切页动画不再被打断；回到日历时延后到动画结束再刷新数据
+- 首页：移除「打开上次网站 · 30 分钟内速记关联 / 取消下次关联」快捷入口，日详情「回访」与 30 分钟关联逻辑保留
+- 设置页：精简说明小字，新增 `color_section_title` 提升浅色分组标题对比度，版本徽标改为中性灰
+- 版本号 1.5.0 → 1.5.1
+
+详细说明见 [`docs/版本更新说明-v1.5.1.md`](docs/版本更新说明-v1.5.1.md)。
 
 ### v1.5.0（2026-12-31）
 

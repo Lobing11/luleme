@@ -16,7 +16,7 @@
 | `vendor` | `luleme` |
 | 模块 / 主 Ability | `entry` / `EntryAbility` |
 | 平台 | HarmonyOS 26 / API 26（`compatibleSdkVersion` 与 `targetSdkVersion` 均为 `26.0.0`） |
-| 当前版本 | `1.5.0`（`versionCode 1000500`，`buildVersion "7"`），唯一来源 `AppScope/app.json5` |
+| 当前版本 | `1.5.1`（`versionCode 1000501`，`buildVersion "8"`），唯一来源 `AppScope/app.json5` |
 | 最近验证真机 | MRT-AL10 / HarmonyOS 26 / API 26（各版验证记录见 `docs/版本更新说明-v*.md`） |
 
 ### 隐私红线（不可协商）
@@ -127,7 +127,7 @@
 
 ## 5. 工作流
 
-0. **先读再动**：`README.md`、本文件、`docs/命名与版本规范.md`；调试或改颜色读 `docs/调试与修改指南.md`；上架相关读 `docs/上架准备.md`；发版读最近一份 `docs/版本更新说明-v*.md`（当前为 `v1.3.1`）。
+0. **先读再动**：`README.md`、本文件、`docs/命名与版本规范.md`；调试或改颜色读 `docs/调试与修改指南.md`；上架相关读 `docs/上架准备.md`；发版读最近一份 `docs/版本更新说明-v*.md`（当前为 `v1.5.1`）。
 1. 先执行 `git status --short` 确认工作区状态。工作区可能已有用户未提交的改动（本地签名配置、在研功能等），**不得覆盖、回退、stash 或顺手一并提交**。
 2. 遇到鸿蒙相关不确定点，按 §3 先加载 skill、查 SDK，再制定方案。
 3. 计划 → 实施 → 验证：改动后执行相称的验证（构建、单测、真机操作与日志）；**没有执行过的验证不得写成「已通过」**，无法执行的写明原因与影响。
@@ -227,7 +227,7 @@
 | [`docs/命名与版本规范.md`](docs/命名与版本规范.md) | 项目标识、版本号公式、变量 / 文件 / 资源 / 存储键命名、日志、提交与产物命名 |
 | `docs/调试与修改指南.md` | DevEco 调试、hilog、代码地图与常见修改入口（部分行号可能已过时，按关键词定位） |
 | `docs/上架准备.md` | AppGallery 上架清单、隐私政策模板、发布流程 |
-| `docs/版本更新说明-v1.5.0.md` 等 | 各版本详细说明、根因、工程改动、验证记录、已知遗留 |
+| `docs/版本更新说明-v1.5.1.md` 等 | 各版本详细说明、根因、工程改动、验证记录、已知遗留 |
 | `docs/history.md` | v1.1.0 – v1.4.0 历史更新记录 |
 | `docs/沉浸光感适配规划.md`、`docs/UI升级计划.md`、`docs/v1.2.0-功能设想与评估.md`、`docs/Bug修复记录-首页数据不刷新.md`、`docs/UI优化记录-第二轮.md` | 历史规划与记录，仅作背景参考 |
 | `docs/screenshots/` | 改动前后对比截图（`before-*.png` / `after-*.png`） |
