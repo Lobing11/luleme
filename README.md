@@ -71,6 +71,11 @@
 </p>
 <p align="center"><sub>首页　·　统计　·　年度报告</sub></p>
 
+<p align="center">
+  <a href="docs/screenshots/v1.5.1-stats-long.jpg"><img src="docs/screenshots/v1.5.1-stats-long.jpg" width="34%" alt="统计页长截图：鹿过的时光、统计范围、时间印记、区间趋势与分布"></a>
+</p>
+<p align="center"><sub>统计页长截图　·　统计范围、时间印记、区间趋势与分布</sub></p>
+
 <details>
 <summary>更多截图 · 设置、关于与年度纪念图</summary>
 
