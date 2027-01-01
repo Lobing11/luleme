@@ -12,6 +12,7 @@ import { LockPage } from './Lock';
 import { EmptyState } from '../components/EmptyState';
 import { StatTile } from '../components/StatTile';
 import { NavIconButton } from '../components/NavIconButton';
+import { BottomTabBar } from '../components/BottomTabBar';
 import { LengthMetrics } from '@kit.ArkUI';
 import {
   HdsAnimationMode,
@@ -45,6 +46,8 @@ import {
 } from '../logic/StatsCalculator';
 import { shiftMonth } from '../logic/CalendarUtil';
 import {
+  BAR_HEIGHT,
+  BAR_WIDTH,
   CARD_GAP,
   CARD_PADDING,
   CARD_RADIUS,
@@ -78,6 +81,8 @@ struct Index {
   private settingsScroller: Scroller = new Scroller();
   /** 底栏当前是否处于「滚动隐藏」状态 */
   private isScrollUp: boolean = false;
+  /** 宽屏滚动隐藏底栏时同步隐藏 BottomTabBar 覆盖层 */
+  @State tabBarOverlayHidden: boolean = false;
 
   @State records: Record[] = [];
   @State viewYear: number = 2025;
@@ -149,9 +154,11 @@ struct Index {
     }
     if (yOffset > 0 && !this.isScrollUp) {
       this.isScrollUp = true;
+      this.tabBarOverlayHidden = true;
       this.tabsController.applyHideAnimation(HdsAnimationMode.SCROLL_ANIMATION);
     } else if (yOffset < 0 && this.isScrollUp) {
       this.isScrollUp = false;
+      this.tabBarOverlayHidden = false;
       this.tabsController.applyShowAnimation(HdsAnimationMode.SCROLL_ANIMATION);
     }
   }
@@ -557,13 +564,13 @@ struct Index {
    * 现在：点击先同步 currentTab（高亮与标题同帧变化），位移交给 HdsTabs，
    * 页面本身不再叠任何自定义动画 —— 三个页面早已被 cachedMaxCount 预构建，没有需要掩盖的首帧开销。
    */
-  private selectTab(idx: number): void {
+  private selectTab(idx: number): boolean {
     if (idx === this.currentTab) {
-      return;
+      return false;
     }
     const now = Date.now();
     if (now - this.lastTabSwitchMs < 120) {
-      return; // 连点冷却：丢弃 120ms 内的重复点击，避免事件排队
+      return false; // 连点冷却：丢弃 120ms 内的重复点击，避免事件排队
     }
     this.lastTabSwitchMs = now;
 
@@ -572,12 +579,12 @@ struct Index {
     // 切换 Tab 时恢复底栏，避免在隐藏状态下换页后一直看不到导航
     if (this.needDynamicHideBar && this.isScrollUp) {
       this.isScrollUp = false;
+      this.tabBarOverlayHidden = false;
       this.tabsController.applyShowAnimation(HdsAnimationMode.CLICK_ANIMATION);
     }
-    if (idx === 0) {
-      // 回到日历时补一次读库：其他 Tab 里清空/导入数据后，日历页也能立刻对齐
-      this.refresh();
-    }
+    // 回到日历时的数据对齐放到 onChange（切换动画结束后）执行，
+    // 避免动画期间重建首页内容造成卡顿或跳变。
+    return true;
   }
 
   /** 标题栏沉浸光感（HdsNavigation.titleBar.style）；材质档位统一在设置页调整 */
@@ -610,46 +617,25 @@ struct Index {
    *   2) 迷你栏标题被挤压成竖排文字并溢出屏幕（旧版 UI 的显示异常）。
    * 该应用不需要「滚动收起为迷你栏」的行为，故整体移除。
    */
+  private barBottomMargin(): number {
+    return 8 + this.naviIndicatorHeight;
+  }
+
   private barFloatingStyle(): HdsTabsFloatingStyle {
     return {
+      // 显式锁定宽度：BottomTabBar 覆盖层与玻璃背板必须同宽，否则胶囊会和槽位错位
+      barWidth: { smallWidth: BAR_WIDTH, mediumWidth: BAR_WIDTH, largeWidth: BAR_WIDTH },
       barSideMargin: PAGE_PADDING,
-      barBottomMargin: 8 + this.naviIndicatorHeight,
+      barBottomMargin: this.barBottomMargin(),
       adaptToHandedness: true,
       systemMaterialEffect: buildSystemMaterialParams(this.currentMaterialLevel())
     };
   }
 
+  /** HdsTabs 只渲染玻璃背板与页签槽位；选中胶囊、图标与拖动由 BottomTabBar 覆盖层负责 */
   @Builder
-  capsuleItem(icon: Resource, label: string, idx: number) {
-    Column({ space: 2 }) {
-      SymbolGlyph(icon)
-        .fontSize(20)
-        .fontColor([this.currentTab === idx ?
-          $r('app.color.color_primary') : $r('app.color.color_text_secondary')])
-      Text(label)
-        .fontSize(11)
-        .fontColor(this.currentTab === idx ?
-          $r('app.color.color_primary') : $r('app.color.color_text_secondary'))
-    }
-    .layoutWeight(1)
-    .height('100%')
-    .justifyContent(FlexAlign.Center)
-    .borderRadius(20)
-    .backgroundColor(this.currentTab === idx ?
-      $r('app.color.color_primary_soft') : Color.Transparent)
-    .stateStyles({
-      pressed: {
-        .backgroundColor($r('app.color.color_press'))
-      },
-      normal: {
-        .backgroundColor(this.currentTab === idx ?
-          $r('app.color.color_primary_soft') : Color.Transparent)
-      }
-    })
-    .onClick(() => {
-      this.selectTab(idx);
-    })
-    .accessibilityText(label)
+  tabBarPlaceholder() {
+    Column().width('100%').height('100%')
   }
 
   @Builder
@@ -825,7 +811,10 @@ struct Index {
   build() {
     HdsNavigation(this.pathStack) {
       Stack({ alignContent: Alignment.Bottom }) {
-      HdsTabs({ index: this.currentTab, controller: this.tabsController }) {
+      // 不传 index：页面切换只由 tabsController 驱动，currentTab 仅用于高亮/标题同步。
+      // 若把 currentTab 回绑到 index，滑动阈值触发 onSelected 时改写 index 会打断 HdsTabs 跟手动画，
+      // 页面在动画开始瞬间直接跳到目标页，观感就是「左右翻页时突兀地跳一下」。
+      HdsTabs({ controller: this.tabsController }) {
         TabContent() {
           Column() {
             // 上半部分可滚动：热力图 + 图例 + 迷你统计 + 空态
@@ -956,7 +945,7 @@ struct Index {
           .backgroundColor($r('app.color.color_bg'))
           .bindSheet($$this.showDaySheet, this.daySheet(), this.daySheetOptions())
         }
-        .tabBar(this.capsuleItem($r('sys.symbol.calendar'), '日历', 0))
+        .tabBar(this.tabBarPlaceholder())
 
         TabContent() {
           Column() {
@@ -972,7 +961,7 @@ struct Index {
           .width('100%')
           .height('100%')
         }
-        .tabBar(this.capsuleItem($r('sys.symbol.square_grid_2x2'), '统计', 1))
+        .tabBar(this.tabBarPlaceholder())
 
         TabContent() {
           Column() {
@@ -986,31 +975,45 @@ struct Index {
           .width('100%')
           .height('100%')
         }
-        .tabBar(this.capsuleItem($r('sys.symbol.gearshape'), '设置', 2))
+        .tabBar(this.tabBarPlaceholder())
       }
       .barPosition(BarPosition.End)
+      .barHeight(BAR_HEIGHT)
       .barBackgroundColor(Color.Transparent)
       .barOverlap(true)
       .barFloatingStyle(this.barFloatingStyle())
       .animationDuration(220)
       // 预加载：三个页面首次渲染时就全部构建好，避免首次点「统计」现场构建 Canvas 图表造成卡顿
       .cachedMaxCount(3, TabsCacheMode.CACHE_BOTH_SIDE)
-      // onSelected 在切换动画**开始**时回调（onChange 在结束时），用它兜住手势滑动切换的场景
+      // 手势切换：onSelected 在动画开始时回调，只同步高亮与标题；
+      // 不回写 HdsTabs 索引，也不在动画中途刷新数据，避免打断跟手动画。
       .onSelected((idx: number) => {
         if (this.currentTab !== idx) {
-          const backToCalendar: boolean = idx === 0;
           this.currentTab = idx;
-          if (backToCalendar) {
-            this.refresh();
-          }
         }
       })
       .onChange((idx: number) => {
-        // 动画结束：只做状态对齐，不再在这里触发统计页重算（数据变化由 refresh() 通知）
+        // 动画结束：状态对齐；回到日历时补一次读库，保证其他 Tab 清空/导入后日历立刻对齐
         if (this.currentTab !== idx) {
           this.currentTab = idx;
         }
+        if (idx === 0) {
+          this.refresh();
+        }
       })
+      // 选中胶囊与图标覆盖层：与玻璃栏槽位锁定同宽同高，支持点击与左右拖动
+      Row() {
+        BottomTabBar({
+          currentTab: this.currentTab,
+          onSelect: (idx: number): boolean => {
+            return this.selectTab(idx);
+          }
+        })
+      }
+      .width(BAR_WIDTH)
+      .height(BAR_HEIGHT)
+      .margin({ bottom: this.barBottomMargin() })
+      .visibility(this.tabBarOverlayHidden ? Visibility.None : Visibility.Visible)
       }
       .width('100%')
       .height('100%')

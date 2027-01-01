@@ -27,6 +27,16 @@ export const DIVIDER_INSET: number = 16;
 /** 底部悬浮导航栏占位高度（56 栏高 + 8 底距），页面内容底部需预留 */
 export const BAR_RESERVED: number = 64;
 
+/** 悬浮底栏宽度与总高度（HdsTabsFloatingStyle.barWidth、BottomTabBar 覆盖层共用） */
+export const BAR_WIDTH: number = 236;
+export const BAR_HEIGHT: number = 56;
+/** HdsTabs 悬浮栏给页签项留的内边距（左右 12vp、上下 4vp） */
+export const BAR_INNER_PAD_X: number = 12;
+export const BAR_INNER_PAD_Y: number = 4;
+/** 单个页签格 / 选中胶囊的尺寸 */
+export const BAR_ITEM_WIDTH: number = (BAR_WIDTH - BAR_INNER_PAD_X * 2) / 3;
+export const BAR_ITEM_HEIGHT: number = BAR_HEIGHT - BAR_INNER_PAD_Y * 2;
+
 /** 内容区底部留白：躲开悬浮导航栏，保证最后一个卡片/按钮完整可见 */
 export const PAGE_BOTTOM_PADDING: number = BAR_RESERVED + 16;
 
